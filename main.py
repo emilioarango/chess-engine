@@ -5,7 +5,8 @@ Usage:
     python main.py              # You play as White vs engine
     python main.py --black      # You play as Black vs engine
     python main.py --auto       # Engine vs Engine (watch it play itself)
-    python main.py --depth 4    # Set search depth (default 3)
+    python main.py --depth 4    # Set search depth, 1-10 (default 3)
+    python main.py --fen "..."  # Start from a FEN position
 
 Controls during the game:
     e2e4          Move from e2 to e4
@@ -16,26 +17,55 @@ Controls during the game:
     quit / exit   Quit
 """
 
+import argparse
 import sys
-from board import Board, Move
+from board import Board, FenError, Move
 from moves import get_legal_moves, is_in_check
 from rules import game_result
 from search import find_best_move
 
 
-def parse_args():
-    args = sys.argv[1:]
-    human_color = 'w'
-    auto        = False
-    depth       = 3
+MIN_DEPTH, MAX_DEPTH = 1, 10
 
-    if '--black'  in args: human_color = 'b'
-    if '--auto'   in args: auto = True
-    if '--depth'  in args:
-        idx = args.index('--depth')
-        depth = int(args[idx + 1])
 
-    return human_color, auto, depth
+def _depth(text):
+    """argparse type for --depth: an integer from MIN_DEPTH to MAX_DEPTH."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a whole number, got {text!r}")
+    if not MIN_DEPTH <= value <= MAX_DEPTH:
+        # Each extra ply multiplies the work several times over; in pure
+        # Python anything past ~6 takes minutes per move, past 10 is hopeless.
+        raise argparse.ArgumentTypeError(
+            f"must be between {MIN_DEPTH} and {MAX_DEPTH}, got {value}")
+    return value
+
+
+def _fen(text):
+    """argparse type for --fen: a validated Board."""
+    try:
+        return Board(text)
+    except FenError as e:
+        raise argparse.ArgumentTypeError(f"invalid FEN: {e}")
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Play chess against the engine in the terminal.")
+    parser.add_argument('--black', action='store_true',
+                        help="play as Black (default: White)")
+    parser.add_argument('--auto', action='store_true',
+                        help="engine vs engine; watch it play itself")
+    parser.add_argument('--depth', type=_depth, default=3, metavar='N',
+                        help=f"search depth in plies, {MIN_DEPTH}-{MAX_DEPTH} (default 3)")
+    parser.add_argument('--fen', type=_fen, metavar='FEN',
+                        help="start from this position instead of the initial one")
+    args = parser.parse_args(argv)
+    if args.black and args.auto:
+        parser.error("--black and --auto cannot be combined (in --auto the engine plays both sides)")
+    board = args.fen if args.fen is not None else Board()
+    return ('b' if args.black else 'w'), args.auto, args.depth, board
 
 
 def print_header(human_color, auto, depth):
@@ -137,8 +167,7 @@ def human_turn(board) -> bool:
 
 
 def play():
-    human_color, auto, depth = parse_args()
-    board = Board()
+    human_color, auto, depth, board = parse_args()
 
     print_header(human_color, auto, depth)
     board.display(perspective=human_color if not auto else 'w')
