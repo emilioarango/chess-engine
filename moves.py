@@ -147,6 +147,34 @@ def get_legal_moves(board: Board) -> List[Move]:
     return legal
 
 
+def get_legal_captures(board: Board) -> List[Move]:
+    """
+    Legal captures (including en passant) and promotions to a queen.
+
+    These are the "noisy" moves quiescence search looks at. Quiet
+    under-promotions are left out: they almost never change the static
+    picture and would add three more moves per promoting pawn.
+    """
+    squares = board.squares
+    ep = board.en_passant
+    noisy = []
+    for move in _pseudo_legal_moves(board):
+        tr, tc = move.to_sq
+        is_capture = squares[tr][tc] != '.' or (
+            ep == (tr, tc) and squares[move.from_sq[0]][move.from_sq[1]] in 'Pp')
+        if move.promotion is not None and move.promotion != 'Q':
+            continue                     # under-promotions: see docstring
+        if is_capture or move.promotion == 'Q':
+            noisy.append(move)
+    legal = []
+    for move in noisy:
+        board.make_move(move, record_key=False)   # probe: undone at once
+        if not _king_in_check(board):
+            legal.append(move)
+        board.undo_move()
+    return legal
+
+
 def has_legal_move(board: Board) -> bool:
     """
     True if the side to move has at least one legal move.

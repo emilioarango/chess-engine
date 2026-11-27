@@ -63,7 +63,7 @@ undoes moves until the board is back at the root position.
 """
 
 from board import Board, Move
-from moves import get_legal_moves, has_legal_move, is_in_check
+from moves import get_legal_captures, get_legal_moves, has_legal_move, is_in_check
 from evaluate import evaluate, PIECE_VALUES
 from rules import is_fifty_move_draw, is_insufficient_material
 from typing import Callable, NamedTuple, Optional, Tuple
@@ -81,16 +81,18 @@ _root_index = 0
 MAX_DEPTH = 64          # iteration cap when only a time limit is given
 CHECK_EVERY = 32        # poll the clock / stop flag every this many nodes
 
-# Number of positions visited (calls to _alpha_beta) by the most recent
-# search. Used for benchmarking (nodes per second); it is only counted,
-# never read by the search, so it cannot change which move is chosen.
+# Number of positions visited by the most recent search: `nodes` counts
+# full-width (_alpha_beta) positions and `qnodes` the positions visited
+# beyond the horizon by quiescence search. Used for benchmarking only.
 nodes = 0
+qnodes = 0
+QSEARCH_MAX_PLY = 100   # safety net; quiescence sequences end far sooner
 
 
 class SearchResult(NamedTuple):
     move: Optional[Move]    # None only when the side to move has no legal move
     score: int              # centipawns from White's perspective, or a mate score
-    nodes: int              # positions visited
+    nodes: int              # positions visited, quiescence included
     depth: int = 0          # deepest completed iteration (0: fallback move only)
     time: float = 0.0       # seconds spent
 
@@ -168,6 +170,79 @@ def _is_search_repetition(board: Board) -> bool:
     return False
 
 
+def _check_time():
+    if ((_deadline is not None and time.perf_counter() >= _deadline)
+            or (_stop is not None and _stop.is_set())):
+        raise SearchTimeout
+
+
+def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
+             count: bool = True) -> int:
+    """
+    Quiescence search: keep searching captures until the position is quiet.
+
+    A fixed-depth search stops in the middle of exchanges. Stopping right
+    after QxP, before the reply PxQ, scores the position a pawn up instead
+    of a queen down: the "horizon effect". So at depth 0 we continue with
+    captures and queen promotions only, which quickly runs out of moves.
+
+    Stand pat: when not in check, the side to move is not forced to
+    capture, so the static evaluation is a lower bound on its score (it can
+    always make some quiet move instead). If that alone beats the window we
+    stop at once.
+
+    In check there is no such option: every legal evasion is searched and
+    there is no stand pat, otherwise a mated or forked king would be scored
+    by the static material count. No evasion at all means checkmate.
+
+    Returns the score from White's perspective, like _alpha_beta.
+    """
+    global qnodes
+    if count:
+        qnodes += 1
+        if qnodes % CHECK_EVERY == 0:
+            _check_time()
+
+    if is_in_check(board, board.turn):
+        moves = get_legal_moves(board)
+        if not moves:
+            return -(MATE - ply) if maximising else MATE - ply
+        best = -INF if maximising else INF
+    else:
+        # Captures are irreversible, so no repetition can arise here, but a
+        # capture can leave a dead position (e.g. K+B v K).
+        if ply > 0 and (is_fifty_move_draw(board) or is_insufficient_material(board)):
+            return DRAW
+        best = evaluate(board)                       # stand pat
+        if ply >= QSEARCH_MAX_PLY:
+            return best
+        if maximising:
+            if best >= beta:
+                return best
+            alpha = max(alpha, best)
+        else:
+            if best <= alpha:
+                return best
+            beta = min(beta, best)
+        moves = get_legal_captures(board)
+
+    for move in _order_moves(board, moves):
+        board.make_move(move)
+        score = _quiesce(board, alpha, beta, not maximising, ply + 1)
+        board.undo_move()
+        if maximising:
+            if score > best:
+                best = score
+            alpha = max(alpha, score)
+        else:
+            if score < best:
+                best = score
+            beta = min(beta, score)
+        if beta <= alpha:
+            break
+    return best
+
+
 def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                 maximising: bool, ply: int) -> Tuple[int, Optional[Move]]:
     """
@@ -181,10 +256,8 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     nodes += 1
     # Polling the clock costs far less than a node, but every 32 nodes is
     # still plenty: at ~20k nodes/s that is about 1.5 ms between checks.
-    if nodes % CHECK_EVERY == 0 and (
-            (_deadline is not None and time.perf_counter() >= _deadline)
-            or (_stop is not None and _stop.is_set())):
-        raise SearchTimeout
+    if nodes % CHECK_EVERY == 0:
+        _check_time()
 
     # ── Terminal conditions ──────────────────────────────────────────────────
     # Legal moves are generated once per node and reused for both the
@@ -214,7 +287,9 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
         return DRAW, None
 
     if depth == 0:
-        return evaluate(board), None
+        # The horizon: instead of trusting the static evaluation here,
+        # resolve pending captures first. (This node was already counted.)
+        return _quiesce(board, alpha, beta, maximising, ply, count=False), None
 
     # ── Recursive case ───────────────────────────────────────────────────────
     legal_moves = _order_moves(board, legal_moves)
@@ -290,9 +365,10 @@ def search_position(board: Board, depth: Optional[int] = None,
         raise ValueError("movetime must be a positive number of seconds, got %r" % (movetime,))
     max_depth = depth if depth is not None else MAX_DEPTH
 
-    global nodes, _root_index, _deadline, _stop, _root_first
+    global nodes, qnodes, _root_index, _deadline, _stop, _root_first
     start = time.perf_counter()
     nodes = 0
+    qnodes = 0
     _root_index = len(board.keys) - 1
     _deadline = start + movetime if movetime is not None else None
     _stop = stop
@@ -313,7 +389,8 @@ def search_position(board: Board, depth: Optional[int] = None,
     try:
         for d in range(1, max_depth + 1):
             score, move = _alpha_beta(board, d, -INF, INF, board.turn == 'w', 0)
-            best = SearchResult(move, score, nodes, d, time.perf_counter() - start)
+            best = SearchResult(move, score, nodes + qnodes, d,
+                                time.perf_counter() - start)
             _root_first = _move_key(move)
             if on_iteration is not None:
                 on_iteration(best)
@@ -325,7 +402,7 @@ def search_position(board: Board, depth: Optional[int] = None,
         _deadline = None
         _stop = None
 
-    return best._replace(nodes=nodes, time=time.perf_counter() - start)
+    return best._replace(nodes=nodes + qnodes, time=time.perf_counter() - start)
 
 
 def format_score(score: int) -> str:

@@ -64,9 +64,13 @@ def _worker(engine_dir, depth, repeat):
 
     results = []
     for name, fen in POSITIONS:
-        # Timing pass.
+        # Timing pass. Each search starts from a fresh state (cleared
+        # transposition table etc., if the engine has any) so repeats are
+        # identical and positions don't help each other.
         best_time, move = None, None
         for _ in range(repeat):
+            if hasattr(search_mod, "new_game"):
+                search_mod.new_game()
             b = board_mod.Board(fen)
             with contextlib.redirect_stdout(io.StringIO()):
                 t0 = time.perf_counter()
@@ -90,6 +94,8 @@ def _worker(engine_dir, depth, repeat):
 
         search_mod._alpha_beta = counting
         try:
+            if hasattr(search_mod, "new_game"):
+                search_mod.new_game()
             b = board_mod.Board(fen)
             with contextlib.redirect_stdout(io.StringIO()):
                 m = search_mod.find_best_move(b, depth)
@@ -102,11 +108,16 @@ def _worker(engine_dir, depth, repeat):
         if internal is not None and internal != nodes:
             raise RuntimeError("search.nodes=%s but wrapper counted %s in %s"
                                % (internal, nodes, name))
+        # Quiescence positions (v2 Phase 3+) are counted separately by the
+        # engine; v1 has none. Nodes per second uses the total.
+        qnodes = getattr(search_mod, "qnodes", 0)
+        total = nodes + qnodes
 
         results.append({
             "name": name, "fen": fen, "move": move, "nodes": nodes,
+            "qnodes": qnodes, "total_nodes": total,
             "time_s": round(best_time, 4),
-            "nps": int(nodes / best_time) if best_time > 0 else None,
+            "nps": int(total / best_time) if best_time > 0 else None,
             "internal_counter": internal is not None,
         })
     json.dump(results, sys.stdout)
@@ -169,7 +180,7 @@ def main():
         ap.error("--depth and --repeat must be at least 1")
 
     results = run(args.engine, args.depth, args.repeat)
-    total_nodes = sum(r["nodes"] for r in results)
+    total_nodes = sum(r.get("total_nodes", r["nodes"]) for r in results)
     total_time = sum(r["time_s"] for r in results)
     report = {
         "engine": args.engine, "depth": args.depth, "repeat": args.repeat,
@@ -183,12 +194,16 @@ def main():
     print("engine=%s depth=%d best-of-%d commit=%s" % (args.engine, args.depth,
                                                        args.repeat, report["commit"]))
     print("%s, %s cores, %s, Python %s" % (m["cpu"], m["cores"], m["os"], m["python"]))
-    print("%-10s %-6s %9s %9s %9s" % ("position", "move", "nodes", "time(s)", "nps"))
+    print("%-10s %-6s %9s %9s %9s %9s" % ("position", "move", "nodes", "qnodes",
+                                          "time(s)", "nps"))
     for r in results:
-        print("%-10s %-6s %9d %9.3f %9d" % (r["name"], r["move"], r["nodes"],
-                                            r["time_s"], r["nps"]))
+        print("%-10s %-6s %9d %9d %9.3f %9d" % (r["name"], r["move"], r["nodes"],
+                                                r["qnodes"], r["time_s"], r["nps"]))
     t = report["total"]
-    print("%-10s %-6s %9d %9.3f %9d" % ("TOTAL", "", t["nodes"], t["time_s"], t["nps"]))
+    print("%-10s %-6s %9s %9d %9.3f %9d" % ("TOTAL", "", "", t["nodes"], t["time_s"],
+                                            t["nps"]))
+    print("(nodes: full-width positions; qnodes: quiescence positions; "
+          "TOTAL and nps count both)")
 
     if args.json:
         os.makedirs(os.path.dirname(os.path.abspath(args.json)), exist_ok=True)
