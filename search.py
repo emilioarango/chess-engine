@@ -41,13 +41,32 @@ winner. Two reasons for using a large *finite* number instead of infinity:
   • Every real score (even being mated) must beat the starting bound -INF.
     With infinities a forced loss scored exactly -inf, never beat the
     initial best score, and the search returned no move at all.
+
+─────────────────────────────────────────────────────────────────────────────
+ITERATIVE DEEPENING AND TIME CONTROL
+─────────────────────────────────────────────────────────────────────────────
+Instead of jumping straight to depth N we search depth 1, then 2, then 3...
+This looks wasteful but costs little, because each iteration is several
+times bigger than all earlier ones together, and it buys two things:
+
+  • An answer at any moment. With a time limit we stop mid-iteration and
+    play the best move of the last *completed* iteration. A half-finished
+    iteration is ignored: its best move may only look best because its
+    rivals were never searched.
+  • Better ordering. The previous iteration's best move is searched first
+    at the root, where it is most likely to stay best, so alpha-beta cuts
+    the remaining moves faster.
+
+A timeout is signalled by raising SearchTimeout from deep inside the
+recursion. That skips the undo_move calls on the way up, so the caller
+undoes moves until the board is back at the root position.
 """
 
 from board import Board, Move
 from moves import get_legal_moves, has_legal_move, is_in_check
 from evaluate import evaluate, PIECE_VALUES
 from rules import is_fifty_move_draw, is_insufficient_material
-from typing import NamedTuple, Optional, Tuple
+from typing import Callable, NamedTuple, Optional, Tuple
 import time
 
 MATE = 100_000          # score of "checkmate right now", before ply adjustment
@@ -59,6 +78,9 @@ DRAW = 0                # no contempt: a draw is scored as exactly equal
 # Repetitions at or after it happened inside the search tree.
 _root_index = 0
 
+MAX_DEPTH = 64          # iteration cap when only a time limit is given
+CHECK_EVERY = 32        # poll the clock / stop flag every this many nodes
+
 # Number of positions visited (calls to _alpha_beta) by the most recent
 # search. Used for benchmarking (nodes per second); it is only counted,
 # never read by the search, so it cannot change which move is chosen.
@@ -69,6 +91,22 @@ class SearchResult(NamedTuple):
     move: Optional[Move]    # None only when the side to move has no legal move
     score: int              # centipawns from White's perspective, or a mate score
     nodes: int              # positions visited
+    depth: int = 0          # deepest completed iteration (0: fallback move only)
+    time: float = 0.0       # seconds spent
+
+
+class SearchTimeout(Exception):
+    """Raised inside the search when the time limit or stop flag is hit."""
+
+
+# Time control for the current search (set by search_position).
+_deadline: Optional[float] = None       # time.perf_counter() value, or None
+_stop = None                            # object with is_set(), e.g. threading.Event
+_root_first = None                      # move key to search first at the root
+
+
+def _move_key(move: Move):
+    return (move.from_sq, move.to_sq, move.promotion)
 
 
 def is_mate_score(score: int) -> bool:
@@ -141,6 +179,12 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     """
     global nodes
     nodes += 1
+    # Polling the clock costs far less than a node, but every 32 nodes is
+    # still plenty: at ~20k nodes/s that is about 1.5 ms between checks.
+    if nodes % CHECK_EVERY == 0 and (
+            (_deadline is not None and time.perf_counter() >= _deadline)
+            or (_stop is not None and _stop.is_set())):
+        raise SearchTimeout
 
     # ── Terminal conditions ──────────────────────────────────────────────────
     # Legal moves are generated once per node and reused for both the
@@ -174,6 +218,12 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
 
     # ── Recursive case ───────────────────────────────────────────────────────
     legal_moves = _order_moves(board, legal_moves)
+    if ply == 0 and _root_first is not None:
+        # Previous iteration's best move goes first (iterative deepening).
+        for i, move in enumerate(legal_moves):
+            if _move_key(move) == _root_first:
+                legal_moves.insert(0, legal_moves.pop(i))
+                break
     # Start with a real move rather than None: even if every move scores
     # badly, the caller always gets a legal move back.
     best_move: Optional[Move] = legal_moves[0]
@@ -213,21 +263,69 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def search_position(board: Board, depth: int) -> SearchResult:
+def search_position(board: Board, depth: Optional[int] = None,
+                    movetime: Optional[float] = None, stop=None,
+                    on_iteration: Optional[Callable[[SearchResult], None]] = None
+                    ) -> SearchResult:
     """
-    Search the position to `depth` plies without printing anything.
+    Search the position by iterative deepening, without printing anything.
+
+    Args:
+        depth:    maximum depth in plies. Required unless movetime is given.
+        movetime: time limit in seconds. The search stops when it runs out
+                  and returns the best move of the last completed depth.
+        stop:     optional object with is_set() (e.g. threading.Event);
+                  when set, the search stops as if time had run out.
+        on_iteration: called with a SearchResult after each completed depth.
 
     Returns a move whenever the side to move has a legal move; the move is
     None only if the game is already over by checkmate or stalemate.
-    The board is left exactly as it was given.
+    The board is left exactly as it was given, even after a timeout.
     """
-    if not isinstance(depth, int) or depth < 1:
+    if depth is None and movetime is None:
+        raise ValueError("give a search depth, a movetime, or both")
+    if depth is not None and (not isinstance(depth, int) or depth < 1):
         raise ValueError("search depth must be a positive integer, got %r" % (depth,))
-    global nodes, _root_index
+    if movetime is not None and not movetime > 0:
+        raise ValueError("movetime must be a positive number of seconds, got %r" % (movetime,))
+    max_depth = depth if depth is not None else MAX_DEPTH
+
+    global nodes, _root_index, _deadline, _stop, _root_first
+    start = time.perf_counter()
     nodes = 0
     _root_index = len(board.keys) - 1
-    score, move = _alpha_beta(board, depth, -INF, INF, board.turn == 'w', 0)
-    return SearchResult(move, score, nodes)
+    _deadline = start + movetime if movetime is not None else None
+    _stop = stop
+    _root_first = None
+    root_history = len(board.history)
+
+    legal = get_legal_moves(board)
+    if not legal:
+        score = 0
+        if is_in_check(board, board.turn):
+            score = -MATE if board.turn == 'w' else MATE
+        return SearchResult(None, score, 0, 0, time.perf_counter() - start)
+
+    # Fallback in case not even depth 1 finishes: the first move in capture
+    # order. A legal move is always returned.
+    best = SearchResult(_order_moves(board, legal)[0], 0, 0, 0, 0.0)
+
+    try:
+        for d in range(1, max_depth + 1):
+            score, move = _alpha_beta(board, d, -INF, INF, board.turn == 'w', 0)
+            best = SearchResult(move, score, nodes, d, time.perf_counter() - start)
+            _root_first = _move_key(move)
+            if on_iteration is not None:
+                on_iteration(best)
+    except SearchTimeout:
+        # The exception skipped undo_move calls on the way up; unwind them.
+        while len(board.history) > root_history:
+            board.undo_move()
+    finally:
+        _deadline = None
+        _stop = None
+
+    return best._replace(nodes=nodes, time=time.perf_counter() - start)
 
 
 def format_score(score: int) -> str:
@@ -238,23 +336,24 @@ def format_score(score: int) -> str:
     return f"{score/100:+.2f}"
 
 
-def find_best_move(board: Board, depth: int = 3) -> Optional[Move]:
+def find_best_move(board: Board, depth: Optional[int] = 3,
+                   movetime: Optional[float] = None) -> Optional[Move]:
     """
     Find the best move for the side to move and print a one-line summary.
 
     Args:
-        board: Current position.
-        depth: Search depth in plies (half-moves). Higher = stronger but slower.
+        board:    Current position.
+        depth:    Maximum search depth in plies (None: limited by time only).
+        movetime: Optional time limit in seconds.
 
     Returns:
         The best Move found, or None only if there are no legal moves.
     """
-    start   = time.time()
-    result  = search_position(board, depth)
-    elapsed = time.time() - start
+    result = search_position(board, depth=depth, movetime=movetime)
 
     color = 'White' if board.turn == 'w' else 'Black'
     print(f"  ┌ Engine ({color}): {result.move.to_algebraic() if result.move else '—'}"
-          f"  score={format_score(result.score)}  depth={depth}  time={elapsed:.2f}s")
+          f"  score={format_score(result.score)}  depth={result.depth}"
+          f"  nodes={result.nodes}  time={result.time:.2f}s")
 
     return result.move

@@ -6,6 +6,7 @@ Usage:
     python main.py --black      # You play as Black vs engine
     python main.py --auto       # Engine vs Engine (watch it play itself)
     python main.py --depth 4    # Set search depth, 1-10 (default 3)
+    python main.py --movetime 2 # Think for up to 2 seconds per move
     python main.py --fen "..."  # Start from a FEN position
 
 Controls during the game:
@@ -42,6 +43,21 @@ def _depth(text):
     return value
 
 
+MAX_MOVETIME = 3600.0
+
+
+def _movetime(text):
+    """argparse type for --movetime: seconds per move, > 0."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a number of seconds, got {text!r}")
+    if not 0 < value <= MAX_MOVETIME:     # also rejects nan and inf
+        raise argparse.ArgumentTypeError(
+            f"must be more than 0 and at most {MAX_MOVETIME:g} seconds, got {text}")
+    return value
+
+
 def _fen(text):
     """argparse type for --fen: a validated Board."""
     try:
@@ -57,26 +73,43 @@ def parse_args(argv=None):
                         help="play as Black (default: White)")
     parser.add_argument('--auto', action='store_true',
                         help="engine vs engine; watch it play itself")
-    parser.add_argument('--depth', type=_depth, default=3, metavar='N',
-                        help=f"search depth in plies, {MIN_DEPTH}-{MAX_DEPTH} (default 3)")
+    parser.add_argument('--depth', type=_depth, metavar='N',
+                        help=f"search depth in plies, {MIN_DEPTH}-{MAX_DEPTH} (default 3; "
+                             "with --movetime it is a maximum)")
+    parser.add_argument('--movetime', type=_movetime, metavar='SECONDS',
+                        help="time limit per engine move, e.g. 2 or 0.5")
     parser.add_argument('--fen', type=_fen, metavar='FEN',
                         help="start from this position instead of the initial one")
     args = parser.parse_args(argv)
     if args.black and args.auto:
         parser.error("--black and --auto cannot be combined (in --auto the engine plays both sides)")
     board = args.fen if args.fen is not None else Board()
-    return ('b' if args.black else 'w'), args.auto, args.depth, board
+    depth = args.depth
+    if depth is None and args.movetime is None:
+        depth = 3
+    return ('b' if args.black else 'w'), args.auto, (depth, args.movetime), board
 
 
-def print_header(human_color, auto, depth):
+def describe_limits(limits):
+    depth, movetime = limits
+    parts = []
+    if depth is not None:
+        parts.append(f"depth {depth}")
+    if movetime is not None:
+        parts.append(f"{movetime:g} s/move")
+    return ", ".join(parts)
+
+
+def print_header(human_color, auto, limits):
+    depth = describe_limits(limits)
     print()
     print("  ♟  Chess Engine — Python from Scratch")
     print("  " + "─" * 38)
     if auto:
-        print(f"  Mode:  Engine vs Engine  (depth {depth})")
+        print(f"  Mode:  Engine vs Engine  ({depth})")
     else:
         side = 'White' if human_color == 'w' else 'Black'
-        print(f"  Mode:  You ({side}) vs Engine  (depth {depth})")
+        print(f"  Mode:  You ({side}) vs Engine  ({depth})")
         print("  Moves: e2e4  ·  g1f3  ·  e7e8q")
         print("  Commands: undo · resign · fen · quit")
     print("  " + "─" * 38)
@@ -167,9 +200,10 @@ def human_turn(board) -> bool:
 
 
 def play():
-    human_color, auto, depth, board = parse_args()
+    human_color, auto, limits, board = parse_args()
+    depth, movetime = limits
 
-    print_header(human_color, auto, depth)
+    print_header(human_color, auto, limits)
     board.display(perspective=human_color if not auto else 'w')
 
     while True:
@@ -182,7 +216,7 @@ def play():
         if auto or board.turn != human_color:
             # Engine move
             print()
-            move = find_best_move(board, depth=depth)
+            move = find_best_move(board, depth=depth, movetime=movetime)
             if move is None:
                 # Cannot happen: game_over_message ended the game if no legal
                 # move existed. Fail loudly rather than stop silently (v1 did).
