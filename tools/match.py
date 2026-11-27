@@ -12,8 +12,8 @@ and counted separately as "adjudicated".
 
 Reported: wins/draws/losses from the first engine's point of view, errors
 (illegal or missing moves; the offending side loses), the score and an Elo
-difference with a 95% confidence interval (normal approximation over game
-results). Small matches have wide intervals; read them as such. Timed
+difference with a 95% confidence interval (Wilson score interval over game
+results, treating a draw as half a point). Small matches have wide intervals; read them as such. Timed
 results depend on the machine.
 """
 
@@ -24,6 +24,7 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -38,6 +39,22 @@ ENGINES = {
     "v2": ("v2", ROOT),
     "v1": ("v1", os.path.join(ROOT, "baseline", "v1")),
 }
+
+
+def resolve_engine(spec):
+    """'v2' (working tree), 'v1' (frozen original) or 'rev:<commit>': any
+    committed v2 version, extracted with git archive into a temporary
+    directory so it can be played against the working tree."""
+    if spec in ENGINES:
+        return ENGINES[spec]
+    if spec.startswith("rev:"):
+        rev = spec[4:]
+        directory = tempfile.mkdtemp(prefix="engine-%s-" % rev.replace("/", "_"))
+        archive = subprocess.run(["git", "archive", rev], cwd=ROOT, capture_output=True,
+                                 check=True).stdout
+        subprocess.run(["tar", "-x", "-C", directory], input=archive, check=True)
+        return ("v2", directory)
+    raise SystemExit("unknown engine %r (use v1, v2 or rev:<commit>)" % spec)
 
 # Fixed, well-known opening lines (UCI moves from the start position). They
 # only give the games different starting points; neither engine uses a book.
@@ -57,7 +74,7 @@ OPENINGS = [
 
 class Engine:
     def __init__(self, name):
-        kind, directory = ENGINES[name]
+        kind, directory = resolve_engine(name)
         self.name = name
         self.proc = subprocess.Popen(
             [sys.executable, "-B", ADAPTER, "--kind", kind, "--dir", directory],
@@ -130,16 +147,26 @@ def elo_from_score(score):
     return -400 * math.log10(1 / score - 1)
 
 
+def score_interval(score, n, z=1.96):
+    """95% Wilson score interval for a match score (draws count as half a
+    point). Unlike the plain normal approximation it stays meaningful at
+    0% and 100%, where the normal interval collapses to a single point."""
+    if n == 0:
+        return 0.0, 1.0
+    centre = (score + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(score * (1 - score) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return max(centre - half, 0.0), min(centre + half, 1.0)
+
+
 def summarise(results, first):
     w = sum(1 for r in results if r["points"][first] == 1)
     d = sum(1 for r in results if r["points"][first] == 0.5)
     l = sum(1 for r in results if r["points"][first] == 0)
     n = len(results)
-    score = (w + d / 2) / n
-    var = (w * (1 - score) ** 2 + d * (0.5 - score) ** 2 + l * score ** 2) / n
-    se = math.sqrt(var / n) if n else 0
-    lo, hi = max(score - 1.96 * se, 0.0), min(score + 1.96 * se, 1.0)
+    score = (w + d / 2) / n if n else 0.5
+    lo, hi = score_interval(score, n)
     return {"games": n, "wins": w, "draws": d, "losses": l, "score": score,
+            "score_95ci": [lo, hi],
             "elo": elo_from_score(score), "elo_95ci": [elo_from_score(lo), elo_from_score(hi)],
             "errors": sum(1 for r in results if r["reason"].startswith("error")),
             "adjudicated": sum(1 for r in results if r["reason"].startswith("adjudicated"))}
@@ -147,7 +174,8 @@ def summarise(results, first):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--engines", nargs=2, default=["v2", "v1"], choices=sorted(ENGINES))
+    ap.add_argument("--engines", nargs=2, default=["v2", "v1"], metavar="ENGINE",
+                    help="v2 (working tree), v1 (original) or rev:<commit>")
     ap.add_argument("--movetime", type=float, default=0.3, help="seconds per move")
     ap.add_argument("--openings", type=int, default=len(OPENINGS),
                     help="use the first N openings (each played with both colours)")
@@ -187,8 +215,9 @@ def main():
     print("\n%s vs %s: +%d =%d -%d  (%d games, %d errors, %d adjudicated)" % (
         first, second, summary["wins"], summary["draws"], summary["losses"],
         summary["games"], summary["errors"], summary["adjudicated"]))
-    print("score %.3f  Elo %+.0f  95%% CI [%+.0f, %+.0f]" % (
-        summary["score"], summary["elo"], summary["elo_95ci"][0], summary["elo_95ci"][1]))
+    print("score %.3f (95%% CI %.3f-%.3f)  Elo %+.0f  95%% CI [%+.0f, %+.0f]" % (
+        summary["score"], summary["score_95ci"][0], summary["score_95ci"][1],
+        summary["elo"], summary["elo_95ci"][0], summary["elo_95ci"][1]))
     print("adapter fallbacks:", summary["adapter_fallbacks"])
     print("wall time %.0f s" % (time.time() - started))
 

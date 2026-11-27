@@ -1,0 +1,63 @@
+"""Evaluation properties that must hold whatever the weights are."""
+
+import unittest
+
+from helpers import Board, get_legal_moves
+from evaluate import evaluate
+
+
+def mirror_fen(fen: str) -> str:
+    """The same position with colours swapped: board flipped top to bottom,
+    piece colours exchanged, side to move, castling and en passant mirrored."""
+    placement, turn, castling, ep, *counters = fen.split()
+    flipped = "/".join(rank.swapcase() for rank in reversed(placement.split("/")))
+    turn = "b" if turn == "w" else "w"
+    if castling != "-":
+        castling = "".join(sorted(castling.swapcase(), key="KQkq".index))
+    if ep != "-":
+        ep = ep[0] + {"3": "6", "6": "3"}[ep[1]]
+    return " ".join([flipped, turn, castling, ep, *counters])
+
+
+POSITIONS = [
+    Board.STARTING_FEN,
+    "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+    "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+    "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+    "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+    "7k/8/8/8/3K4/8/P7/8 w - - 0 1",
+    "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+]
+
+
+class SymmetryTest(unittest.TestCase):
+    def test_mirror_helper(self):
+        fen = "r3k2r/8/8/3pP3/8/8/8/R3K2R w Kq d6 0 1"
+        self.assertEqual(mirror_fen(fen), "r3k2r/8/8/8/3Pp3/8/8/R3K2R b Qk d3 0 1")
+        self.assertEqual(mirror_fen(mirror_fen(fen)), fen)
+
+    def test_colour_flip_negates_score(self):
+        """Swapping colours must exactly negate the White-perspective score,
+        in every position of several small trees."""
+        checked = [0]
+
+        def visit(board, depth):
+            fen = board.to_fen()
+            self.assertEqual(evaluate(Board(mirror_fen(fen))), -evaluate(board), fen)
+            checked[0] += 1
+            if depth:
+                for move in get_legal_moves(board):
+                    board.make_move(move)
+                    visit(board, depth - 1)
+                    board.undo_move()
+
+        for fen in POSITIONS:
+            visit(Board(fen), 2)
+        self.assertGreater(checked[0], 4000)
+
+    def test_start_position_is_balanced(self):
+        self.assertEqual(evaluate(Board()), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
