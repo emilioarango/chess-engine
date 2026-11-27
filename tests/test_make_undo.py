@@ -136,6 +136,23 @@ class MakeUndoTest(unittest.TestCase):
 
 
 
+class UnrecordedProbeTest(unittest.TestCase):
+    def test_probe_leaves_key_stack_alone(self):
+        board = Board(KIWIPETE_W)
+        recorded = get_legal_moves(board)[0]
+        board.make_move(recorded)                     # recorded: adds a key
+        keys = list(board.keys)
+        self.assertEqual(len(keys), 2)
+        for probe in get_legal_moves(board):
+            before = snapshot(board)
+            board.make_move(probe, record_key=False)
+            self.assertEqual(board.keys, keys)        # no key added
+            board.undo_move()
+            self.assertEqual(snapshot(board), before)  # recorded key not popped
+        board.undo_move()
+        self.assertEqual(len(board.keys), 1)
+
+
 def scan_kings(board):
     """King squares found the slow way, by looking at every square."""
     found = {}

@@ -98,7 +98,7 @@ def get_legal_moves(board: Board) -> List[Move]:
     """
     legal = []
     for move in _pseudo_legal_moves(board):
-        board.make_move(move)
+        board.make_move(move, record_key=False)   # probe: undone at once
         if not _king_in_check(board):
             legal.append(move)
         board.undo_move()
@@ -115,7 +115,7 @@ def has_legal_move(board: Board) -> bool:
     position the very first pseudo-legal move is legal.
     """
     for move in _pseudo_legal_moves(board):
-        board.make_move(move)
+        board.make_move(move, record_key=False)   # probe: undone at once
         legal = not _king_in_check(board)
         board.undo_move()
         if legal:

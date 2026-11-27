@@ -273,7 +273,7 @@ class Board:
             row = self.squares[pr]
             if (c > 0 and row[c - 1] == pawn) or (c < 7 and row[c + 1] == pawn):
                 ep = self.en_passant
-        return (''.join(''.join(row) for row in self.squares), self.turn,
+        return (''.join(map(''.join, self.squares)), self.turn,
                 self.castling['wK'], self.castling['wQ'],
                 self.castling['bK'], self.castling['bQ'], ep)
 
@@ -321,8 +321,16 @@ class Board:
 
     # ── Make / Undo ───────────────────────────────────────────────────────────
 
-    def make_move(self, move: Move):
-        """Apply a move, saving enough info to undo it later."""
+    def make_move(self, move: Move, record_key: bool = True):
+        """
+        Apply a move, saving enough info to undo it later.
+
+        record_key=False skips computing the repetition key. The legality
+        filter uses this for its make-check-undo probes, which are undone
+        immediately and never become part of the game or search line;
+        building a key for each of them was ~15% of search time. Such a
+        probe must be undone before any other move is made.
+        """
         fr, fc = move.from_sq
         tr, tc = move.to_sq
         piece   = self.squares[fr][fc]
@@ -378,14 +386,18 @@ class Board:
             self.fullmove_number += 1
         self.turn = self.opponent()
         self.history.append(move)
-        self.keys.append(self.position_key())
+        if record_key:
+            self.keys.append(self.position_key())
 
     def undo_move(self):
         """Restore the board to its state before the last move."""
         if not self.history:
             return
         move = self.history.pop()
-        self.keys.pop()
+        # keys holds one entry per recorded position: len(history) + 1 when
+        # every move was recorded. An unrecorded probe added no key.
+        if len(self.keys) > len(self.history) + 1:
+            self.keys.pop()
         self.turn = self.opponent()      # switch back
 
         fr, fc = move.from_sq
