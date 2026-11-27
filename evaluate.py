@@ -213,6 +213,24 @@ def _pawn_structure(white_pawns, black_pawns):
     return mg, eg
 
 
+# Pawn-structure cache. The pawn terms depend only on where the pawns are,
+# and pawns move rarely compared with pieces, so the same pawn placement is
+# evaluated over and over in a search. Caching by placement saves most of
+# that work. Bounded: emptied when it reaches PAWN_CACHE_MAX entries.
+PAWN_CACHE_MAX = 1 << 16
+_pawn_cache = {}
+
+
+def _pawn_structure_cached(white_pawns, black_pawns):
+    key = (tuple(white_pawns), tuple(black_pawns))
+    result = _pawn_cache.get(key)
+    if result is None:
+        if len(_pawn_cache) >= PAWN_CACHE_MAX:
+            _pawn_cache.clear()
+        result = _pawn_cache[key] = _pawn_structure(white_pawns, black_pawns)
+    return result
+
+
 def evaluate(board: Board) -> int:
     """
     Static evaluation of the position.
@@ -242,7 +260,7 @@ def evaluate(board: Board) -> int:
                 mg -= value + MG_TABLES[ptype][7 - row][col]
                 eg -= value + EG_TABLES[ptype][7 - row][col]
 
-    pmg, peg = _pawn_structure(white_pawns, black_pawns)
+    pmg, peg = _pawn_structure_cached(white_pawns, black_pawns)
     mg += pmg
     eg += peg
 

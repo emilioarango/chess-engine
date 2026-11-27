@@ -113,6 +113,24 @@ class PawnStructureTest(unittest.TestCase):
         self.assertLess(doubled[0], healthy[0])
         self.assertLess(isolated[0], healthy[0])
 
+    def test_cache_matches_direct_computation(self):
+        import evaluate as ev
+        ev._pawn_cache.clear()
+
+        def visit(board, depth):
+            w = [(r, c) for r in range(8) for c in range(8) if board.squares[r][c] == "P"]
+            b = [(r, c) for r in range(8) for c in range(8) if board.squares[r][c] == "p"]
+            self.assertEqual(ev._pawn_structure_cached(w, b), ev._pawn_structure(w, b))
+            if depth:
+                for move in get_legal_moves(board):
+                    board.make_move(move)
+                    visit(board, depth - 1)
+                    board.undo_move()
+
+        for fen in POSITIONS:
+            visit(Board(fen), 2)
+        self.assertLessEqual(len(ev._pawn_cache), ev.PAWN_CACHE_MAX)
+
     def test_symmetric_pawn_structure_is_zero(self):
         self.assertEqual(self.pawns(["a2", "c3", "c4", "h5"], ["a7", "c6", "c5", "h4"]), (0, 0))
 
