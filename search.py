@@ -37,6 +37,11 @@ import time
 
 INF = float('inf')
 
+# Number of positions visited (calls to _alpha_beta) by the most recent
+# find_best_move. Used for benchmarking (nodes per second); it is only
+# counted, never read by the search, so it cannot change which move is chosen.
+nodes = 0
+
 
 # ── Move ordering ─────────────────────────────────────────────────────────────
 
@@ -69,6 +74,8 @@ def _alpha_beta(board: Board, depth: int, alpha: float, beta: float,
     Returns (score, best_move).
     score is always from White's perspective (positive = White winning).
     """
+    global nodes
+    nodes += 1
 
     # ── Terminal conditions ──────────────────────────────────────────────────
     if is_checkmate(board):
@@ -134,6 +141,8 @@ def find_best_move(board: Board, depth: int = 3) -> Optional[Move]:
     Returns:
         The best Move found, or None if there are no legal moves.
     """
+    global nodes
+    nodes       = 0
     start       = time.time()
     maximising  = board.turn == 'w'
     score, move = _alpha_beta(board, depth, -INF, INF, maximising)
