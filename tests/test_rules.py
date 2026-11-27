@@ -22,7 +22,7 @@ class InsufficientMaterialTest(unittest.TestCase):
         "K+B v K": "8/8/8/4k3/8/8/8/2B1K3 w - - 0 1",
         "K v K+N": "8/8/8/4k3/8/8/8/1n2K3 w - - 0 1",
         "bishops one colour": "5b2/8/8/4k3/8/8/8/2B1K3 w - - 0 1",   # c1 and f8: both dark
-        "three bishops one colour": "5b2/8/8/4k3/8/8/8/B1B1K3 w - - 0 1",
+        "three bishops one colour": "5b2/8/8/4k3/8/4B3/8/2B1K3 w - - 0 1",  # f8, e3, c1
     }
     ALIVE = {
         "K+N+N v K": "8/8/8/4k3/8/8/8/1NN1K3 w - - 0 1",

@@ -16,6 +16,113 @@ from dataclasses import dataclass, field
 from typing import Optional, Tuple, List
 
 
+# ── FEN parsing helpers ──────────────────────────────────────────────────────
+
+FILES = 'abcdefgh'
+RANKS = '87654321'          # RANKS[row] is the rank name of that row
+
+
+class FenError(ValueError):
+    """Raised for a malformed or impossible FEN string."""
+
+
+def _parse_placement(text: str) -> List[List[str]]:
+    rows = text.split('/')
+    if len(rows) != 8:
+        raise FenError("piece placement must have 8 ranks separated by '/', got %d"
+                       % len(rows))
+    squares = [['.'] * 8 for _ in range(8)]
+    for row, rank_str in enumerate(rows):
+        rank = RANKS[row]
+        col = 0
+        for ch in rank_str:
+            if ch in '12345678':
+                col += int(ch)
+            elif ch in 'PNBRQKpnbrqk':
+                if col < 8:
+                    squares[row][col] = ch
+                col += 1
+            else:
+                raise FenError("invalid character %r in rank %s" % (ch, rank))
+        if col != 8:
+            raise FenError("rank %s describes %d squares, expected 8 (%r)"
+                           % (rank, col, rank_str))
+    flat = [p for r in squares for p in r]
+    for king, name in (('K', 'White'), ('k', 'Black')):
+        if flat.count(king) != 1:
+            raise FenError("%s must have exactly one king, found %d"
+                           % (name, flat.count(king)))
+    for row in (0, 7):
+        if any(p in 'Pp' for p in squares[row]):
+            raise FenError("pawns cannot stand on rank %s" % RANKS[row])
+    return squares
+
+
+# Castling letter -> (rights key, row, king piece, rook piece, rook column)
+_CASTLING = {
+    'K': ('wK', 7, 'K', 'R', 7), 'Q': ('wQ', 7, 'K', 'R', 0),
+    'k': ('bK', 0, 'k', 'r', 7), 'q': ('bQ', 0, 'k', 'r', 0),
+}
+
+
+def _parse_castling(text: str, squares) -> dict:
+    rights = {'wK': False, 'wQ': False, 'bK': False, 'bQ': False}
+    if text == '-':
+        return rights
+    for ch in text:
+        if ch not in _CASTLING:
+            raise FenError("invalid castling character %r (use KQkq or '-')" % ch)
+        key, row, king, rook, rook_col = _CASTLING[ch]
+        if rights[key]:
+            raise FenError("castling right %r appears twice" % ch)
+        if squares[row][4] != king:
+            raise FenError("castling right %r needs the king on e%s" % (ch, RANKS[row]))
+        if squares[row][rook_col] != rook:
+            raise FenError("castling right %r needs a rook on %s%s"
+                           % (ch, FILES[rook_col], RANKS[row]))
+        rights[key] = True
+    return rights
+
+
+def _parse_en_passant(text: str, turn: str, squares) -> Optional[Tuple[int, int]]:
+    if text == '-':
+        return None
+    if len(text) != 2 or text[0] not in FILES or text[1] not in '12345678':
+        raise FenError("en-passant square must be like 'e3' or '-', got %r" % text)
+    expected_rank = '6' if turn == 'w' else '3'
+    if text[1] != expected_rank:
+        raise FenError("en-passant square %s is impossible with %s to move "
+                       "(must be on rank %s)" % (text, 'White' if turn == 'w' else 'Black',
+                                                 expected_rank))
+    row, col = RANKS.index(text[1]), FILES.index(text[0])
+    # The pawn that just double-pushed stands one row beyond the target,
+    # and both the target and the square it came from must be empty.
+    pawn, pawn_row, origin_row = ('p', row + 1, row - 1) if turn == 'w' \
+                                 else ('P', row - 1, row + 1)
+    if squares[pawn_row][col] != pawn:
+        raise FenError("en-passant square %s has no double-pushed pawn in front of it"
+                       % text)
+    if squares[row][col] != '.' or squares[origin_row][col] != '.':
+        raise FenError("en-passant square %s and the square behind it must be empty"
+                       % text)
+    return (row, col)
+
+
+def _parse_counter(text: str, name: str, minimum: int) -> int:
+    if not text.isdigit() or int(text) < minimum:
+        raise FenError("%s must be an integer >= %d, got %r" % (name, minimum, text))
+    return int(text)
+
+
+def _find_king(squares, color: str) -> Tuple[int, int]:
+    king = 'K' if color == 'w' else 'k'
+    for r in range(8):
+        for c in range(8):
+            if squares[r][c] == king:
+                return (r, c)
+    raise FenError("no %s king" % color)   # unreachable after _parse_placement
+
+
 @dataclass
 class Move:
     """Represents a single chess move."""
@@ -73,7 +180,7 @@ class Board:
 
     STARTING_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
 
-    def __init__(self, fen: str = None):
+    def __init__(self, fen: Optional[str] = None):
         self.squares: List[List[str]] = [['.' for _ in range(8)] for _ in range(8)]
         self.turn: str = 'w'                        # 'w' or 'b'
         self.castling: dict = {}                    # e.g. {'wK': True, 'wQ': True, ...}
@@ -85,45 +192,59 @@ class Board:
         # current position. Used to detect repetitions (see rules.py).
         self.keys: List[tuple] = []
 
-        self.load_fen(fen or self.STARTING_FEN)
+        # Only None means "start position"; an empty string is an invalid FEN.
+        self.load_fen(self.STARTING_FEN if fen is None else fen)
 
     # ── FEN ──────────────────────────────────────────────────────────────────
 
     def load_fen(self, fen: str):
-        """Set up position from a FEN string."""
-        parts = fen.split()
+        """
+        Set up the position from a FEN string, or raise FenError.
 
-        # 1. Piece placement
-        self.squares = [['.' for _ in range(8)] for _ in range(8)]
-        for row, rank_str in enumerate(parts[0].split('/')):
-            col = 0
-            for ch in rank_str:
-                if ch.isdigit():
-                    col += int(ch)
-                else:
-                    self.squares[row][col] = ch
-                    col += 1
+        Accepts the standard six fields. The two move counters may be left
+        out (as in EPD and many puzzle sites); they then default to
+        halfmove clock 0 and fullmove number 1. Everything is validated
+        before the board is touched, so a rejected FEN leaves the current
+        position unchanged.
+        """
+        if not isinstance(fen, str):
+            raise FenError("FEN must be a string, got %s" % type(fen).__name__)
+        parts = fen.split()
+        if len(parts) not in (4, 5, 6):
+            raise FenError("expected 6 space-separated fields (or 4 without the "
+                           "move counters), got %d: %r" % (len(parts), fen))
+
+        squares = _parse_placement(parts[0])
 
         # 2. Active colour
-        self.turn = parts[1]
+        turn = parts[1]
+        if turn not in ('w', 'b'):
+            raise FenError("side to move must be 'w' or 'b', got %r" % turn)
 
-        # 3. Castling rights
-        cs = parts[2]
-        self.castling = {
-            'wK': 'K' in cs, 'wQ': 'Q' in cs,
-            'bK': 'k' in cs, 'bQ': 'q' in cs,
-        }
+        castling = _parse_castling(parts[2], squares)
+        en_passant = _parse_en_passant(parts[3], turn, squares)
 
-        # 4. En-passant target
-        if parts[3] != '-':
-            files, ranks = 'abcdefgh', '87654321'
-            self.en_passant = (ranks.index(parts[3][1]), files.index(parts[3][0]))
-        else:
-            self.en_passant = None
+        # 5. Clocks (optional)
+        halfmove = _parse_counter(parts[4], "halfmove clock", 0) if len(parts) > 4 else 0
+        fullmove = _parse_counter(parts[5], "fullmove number", 1) if len(parts) > 5 else 1
 
-        # 5. Clocks
-        self.halfmove_clock  = int(parts[4])
-        self.fullmove_number = int(parts[5])
+        # The side that just moved cannot have left its own king in check.
+        # (Imported here because moves.py imports this module.)
+        from moves import is_attacked
+        probe = Board.__new__(Board)
+        probe.squares = squares
+        mover = 'b' if turn == 'w' else 'w'
+        king_sq = _find_king(squares, mover)
+        if is_attacked(probe, king_sq, turn):
+            raise FenError("%s is not to move but is in check, which is impossible"
+                           % ('White' if mover == 'w' else 'Black'))
+
+        self.squares         = squares
+        self.turn            = turn
+        self.castling        = castling
+        self.en_passant      = en_passant
+        self.halfmove_clock  = halfmove
+        self.fullmove_number = fullmove
 
         # A new position starts a new game record.
         self.history = []
