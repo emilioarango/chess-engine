@@ -46,12 +46,18 @@ winner. Two reasons for using a large *finite* number instead of infinity:
 from board import Board, Move
 from moves import get_legal_moves, is_checkmate, is_stalemate
 from evaluate import evaluate, PIECE_VALUES
+from rules import is_fifty_move_draw, is_insufficient_material
 from typing import NamedTuple, Optional, Tuple
 import time
 
 MATE = 100_000          # score of "checkmate right now", before ply adjustment
 MAX_PLY = 1_000         # no search goes this deep, so |score| > MATE - MAX_PLY means mate
 INF = 1_000_000         # search window bound; larger than any reachable score
+DRAW = 0                # no contempt: a draw is scored as exactly equal
+
+# Index in board.keys of the position the current search started from.
+# Repetitions at or after it happened inside the search tree.
+_root_index = 0
 
 # Number of positions visited (calls to _alpha_beta) by the most recent
 # search. Used for benchmarking (nodes per second); it is only counted,
@@ -98,6 +104,32 @@ def _order_moves(board: Board, moves: list) -> list:
 
 # ── Alpha-Beta search ─────────────────────────────────────────────────────────
 
+def _is_search_repetition(board: Board) -> bool:
+    """
+    Should the search score this position as a repetition draw?
+
+    Inside the search tree a single earlier occurrence is enough: if a side
+    can steer back into a position once, it can do so again, so the line is
+    a draw with best play and searching it further only wastes time.
+    Occurrences from the game *before* the root are different: the opponent
+    already chose to allow them once and may avoid a repeat, so for those we
+    require a true threefold (two earlier occurrences).
+    """
+    keys = board.keys
+    current = keys[-1]
+    limit = min(board.halfmove_clock, len(keys) - 1)
+    before_root = 0
+    for back in range(2, limit + 1, 2):
+        index = len(keys) - 1 - back
+        if keys[index] == current:
+            if index >= _root_index:
+                return True              # repeated within the search tree
+            before_root += 1
+            if before_root >= 2:
+                return True              # threefold with game history
+    return False
+
+
 def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                 maximising: bool, ply: int) -> Tuple[int, Optional[Move]]:
     """
@@ -118,6 +150,14 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
 
     if is_stalemate(board):
         return 0, None
+
+    # Rule-based draws are only scored below the root: at the root we must
+    # still return a move even if the game could be claimed drawn there.
+    # They come after the checkmate test, so mate on the 100th half-move wins.
+    if ply > 0 and (is_fifty_move_draw(board)
+                    or is_insufficient_material(board)
+                    or _is_search_repetition(board)):
+        return DRAW, None
 
     if depth == 0:
         return evaluate(board), None
@@ -173,8 +213,9 @@ def search_position(board: Board, depth: int) -> SearchResult:
     """
     if not isinstance(depth, int) or depth < 1:
         raise ValueError("search depth must be a positive integer, got %r" % (depth,))
-    global nodes
+    global nodes, _root_index
     nodes = 0
+    _root_index = len(board.keys) - 1
     score, move = _alpha_beta(board, depth, -INF, INF, board.turn == 'w', 0)
     return SearchResult(move, score, nodes)
 

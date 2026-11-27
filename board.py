@@ -81,6 +81,9 @@ class Board:
         self.halfmove_clock: int = 0
         self.fullmove_number: int = 1
         self.history: List[Move] = []
+        # One position key per position reached, oldest first; keys[-1] is the
+        # current position. Used to detect repetitions (see rules.py).
+        self.keys: List[tuple] = []
 
         self.load_fen(fen or self.STARTING_FEN)
 
@@ -121,6 +124,33 @@ class Board:
         # 5. Clocks
         self.halfmove_clock  = int(parts[4])
         self.fullmove_number = int(parts[5])
+
+        # A new position starts a new game record.
+        self.history = []
+        self.keys = [self.position_key()]
+
+    def position_key(self) -> tuple:
+        """
+        Identity of the position for repetition purposes.
+
+        Under FIDE rules two positions are the same when the same pieces
+        stand on the same squares, the same side is to move, and the same
+        castling and en-passant captures are possible. So the en-passant
+        square only counts when a pawn of the side to move stands beside the
+        double-pushed pawn. This is a slight over-approximation (the capture
+        could still be illegal because of a pin), which can only make two
+        equal positions look different, never invent a repetition.
+        """
+        ep = None
+        if self.en_passant is not None:
+            r, c = self.en_passant
+            pawn, pr = ('P', r + 1) if self.turn == 'w' else ('p', r - 1)
+            row = self.squares[pr]
+            if (c > 0 and row[c - 1] == pawn) or (c < 7 and row[c + 1] == pawn):
+                ep = self.en_passant
+        return (''.join(''.join(row) for row in self.squares), self.turn,
+                self.castling['wK'], self.castling['wQ'],
+                self.castling['bK'], self.castling['bQ'], ep)
 
     def to_fen(self) -> str:
         """Export current position as a FEN string."""
@@ -221,12 +251,14 @@ class Board:
             self.fullmove_number += 1
         self.turn = self.opponent()
         self.history.append(move)
+        self.keys.append(self.position_key())
 
     def undo_move(self):
         """Restore the board to its state before the last move."""
         if not self.history:
             return
         move = self.history.pop()
+        self.keys.pop()
         self.turn = self.opponent()      # switch back
 
         fr, fc = move.from_sq

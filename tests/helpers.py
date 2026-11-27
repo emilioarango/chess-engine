@@ -98,5 +98,6 @@ def snapshot(board: Board):
         board.halfmove_clock,
         board.fullmove_number,
         len(board.history),
+        tuple(getattr(board, "keys", ())),   # repetition key stack (Phase 1+)
         board.to_fen(),
     )
