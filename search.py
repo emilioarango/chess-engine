@@ -66,6 +66,7 @@ from board import Board, Move
 from moves import get_legal_captures, get_legal_moves, has_legal_move, is_in_check
 from evaluate import evaluate, PIECE_VALUES
 from rules import is_fifty_move_draw, is_insufficient_material
+from tt import EXACT, LOWER, UPPER, TranspositionTable, score_from_tt, score_to_tt
 from typing import Callable, NamedTuple, Optional, Tuple
 import time
 
@@ -99,6 +100,16 @@ class SearchResult(NamedTuple):
 
 class SearchTimeout(Exception):
     """Raised inside the search when the time limit or stop flag is hit."""
+
+
+# One table shared by successive searches in a game, so what was learned on
+# one move helps the next. new_game() empties it.
+TT = TranspositionTable()
+
+
+def new_game():
+    """Forget everything learned in earlier searches (new game / new position)."""
+    TT.clear()
 
 
 # Time control for the current search (set by search_position).
@@ -243,6 +254,15 @@ def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
     return best
 
 
+def _no_moves_score(board: Board, maximising: bool, ply: int) -> int:
+    """Score of a position where the side to move has no legal move."""
+    if is_in_check(board, board.turn):
+        # Checkmate. Subtracting ply makes a nearer mate a bigger win for
+        # the attacker and a bigger loss for the defender.
+        return -(MATE - ply) if maximising else MATE - ply
+    return DRAW                                         # stalemate
+
+
 def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                 maximising: bool, ply: int) -> Tuple[int, Optional[Move]]:
     """
@@ -259,37 +279,58 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     if nodes % CHECK_EVERY == 0:
         _check_time()
 
-    # ── Terminal conditions ──────────────────────────────────────────────────
-    # Legal moves are generated once per node and reused for both the
-    # checkmate/stalemate test and the move loop. At a leaf (depth 0) we
-    # never loop over moves, so we only ask whether *any* legal move exists,
-    # which usually stops after the first move tried.
+    # ── Horizon ──────────────────────────────────────────────────────────────
+    # At depth 0 we never loop over moves, so we only ask whether *any*
+    # legal move exists (to spot mate and stalemate), which usually stops
+    # after the first move tried. Then quiescence search resolves pending
+    # captures instead of trusting the static evaluation here.
     if depth == 0:
-        legal_moves = None
-        has_moves = has_legal_move(board)
-    else:
-        legal_moves = get_legal_moves(board)
-        has_moves = bool(legal_moves)
+        if not has_legal_move(board):
+            return _no_moves_score(board, maximising, ply), None
+        if ply > 0 and (is_fifty_move_draw(board)
+                        or is_insufficient_material(board)
+                        or _is_search_repetition(board)):
+            return DRAW, None
+        return _quiesce(board, alpha, beta, maximising, ply, count=False), None
 
-    if not has_moves:
-        if is_in_check(board, board.turn):
-            # Checkmate. Subtracting ply makes a nearer mate a bigger win
-            # for the attacker and a bigger loss for the defender.
-            return (-(MATE - ply) if maximising else MATE - ply), None
-        return 0, None                                  # stalemate
-
-    # Rule-based draws are only scored below the root: at the root we must
-    # still return a move even if the game could be claimed drawn there.
-    # They come after the checkmate test, so mate on the 100th half-move wins.
-    if ply > 0 and (is_fifty_move_draw(board)
-                    or is_insufficient_material(board)
-                    or _is_search_repetition(board)):
+    # ── Draws that depend on the path ───────────────────────────────────────
+    # Checked before the transposition table: whether this position is a
+    # repetition depends on how we got here, which the table cannot know.
+    # Never at the root, which must return a move. (A dead or repeated
+    # position cannot be checkmate, and stalemate scores 0 anyway, so
+    # checking these before the mate test gives the same result.)
+    if ply > 0 and (is_insufficient_material(board) or _is_search_repetition(board)):
         return DRAW, None
 
-    if depth == 0:
-        # The horizon: instead of trusting the static evaluation here,
-        # resolve pending captures first. (This node was already counted.)
-        return _quiesce(board, alpha, beta, maximising, ply, count=False), None
+    # ── Transposition table probe ────────────────────────────────────────────
+    # Not within reach of the fifty-move rule: if the clock could hit 100
+    # inside this subtree, a result stored when the clock was lower may be
+    # wrong now, so we neither use nor store one. Never cut at the root: it
+    # must always produce a move, and its repetition history may differ
+    # from when an entry was stored.
+    alpha_orig, beta_orig = alpha, beta
+    key = board.hash
+    use_tt = board.halfmove_clock + depth < 100
+    if use_tt and ply > 0:
+        entry = TT.probe(key)
+        if entry is not None and entry.depth >= depth:
+            score = score_from_tt(entry.score, ply, MATE - MAX_PLY)
+            if entry.flag == EXACT:
+                return score, None
+            if entry.flag == LOWER:
+                alpha = max(alpha, score)
+            else:
+                beta = min(beta, score)
+            if alpha >= beta:
+                return score, None
+
+    # ── Terminal conditions ──────────────────────────────────────────────────
+    legal_moves = get_legal_moves(board)
+    if not legal_moves:
+        return _no_moves_score(board, maximising, ply), None
+    # After the mate test, so mate on the 100th half-move still wins.
+    if ply > 0 and is_fifty_move_draw(board):
+        return DRAW, None
 
     # ── Recursive case ───────────────────────────────────────────────────────
     legal_moves = _order_moves(board, legal_moves)
@@ -316,9 +357,6 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
             alpha = max(alpha, score)
             if beta <= alpha:
                 break          # ← Beta cut-off: minimiser won't allow this branch
-
-        return best_score, best_move
-
     else:
         best_score = INF
         for move in legal_moves:
@@ -333,7 +371,21 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
             if beta <= alpha:
                 break          # ← Alpha cut-off: maximiser won't allow this branch
 
-        return best_score, best_move
+    # ── Transposition table store ────────────────────────────────────────────
+    # Compare with the window we were *given*: a score at or below it is only
+    # an upper bound (we stopped looking once nothing could get above
+    # alpha), at or above it only a lower bound (we stopped at the cut-off).
+    if use_tt:
+        if best_score <= alpha_orig:
+            flag = UPPER
+        elif best_score >= beta_orig:
+            flag = LOWER
+        else:
+            flag = EXACT
+        TT.store(key, depth, flag, score_to_tt(best_score, ply, MATE - MAX_PLY),
+                 _move_key(best_move))
+
+    return best_score, best_move
 
 
 # ── Public API ────────────────────────────────────────────────────────────────
@@ -374,6 +426,7 @@ def search_position(board: Board, depth: Optional[int] = None,
     _stop = stop
     _root_first = None
     root_history = len(board.history)
+    TT.new_search()
 
     legal = get_legal_moves(board)
     if not legal:
