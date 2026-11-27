@@ -15,6 +15,8 @@ Piece encoding:
 from dataclasses import dataclass, field
 from typing import Optional, Tuple, List
 
+from zobrist import CASTLE_KEYS, EP_KEYS, PIECE_KEYS, SIDE_KEY, castle_index, compute_hash
+
 
 # ── FEN parsing helpers ──────────────────────────────────────────────────────
 
@@ -139,6 +141,7 @@ class Move:
     prev_en_passant: Optional[Tuple[int, int]] = None
     prev_castling: Optional[dict] = None
     prev_halfmove: int = 0
+    prev_hash: int = 0
 
     # ── Algebraic notation helpers ───────────────────────────────────────────
 
@@ -188,9 +191,12 @@ class Board:
         self.halfmove_clock: int = 0
         self.fullmove_number: int = 1
         self.history: List[Move] = []
-        # One position key per position reached, oldest first; keys[-1] is the
+        # Zobrist hash of the current position (see zobrist.py), updated
+        # incrementally by make/undo.
+        self.hash: int = 0
+        # Hash of every position reached, oldest first; keys[-1] is the
         # current position. Used to detect repetitions (see rules.py).
-        self.keys: List[tuple] = []
+        self.keys: List[int] = []
         # Square of each king, {'w': (row, col), 'b': (row, col)}. Kept up to
         # date by make/undo so check detection need not scan the board.
         self.king_sq: dict = {}
@@ -252,11 +258,12 @@ class Board:
 
         # A new position starts a new game record.
         self.history = []
-        self.keys = [self.position_key()]
+        self.hash = compute_hash(self)
+        self.keys = [self.hash]
 
-    def position_key(self) -> tuple:
+    def ep_square_for_key(self) -> Optional[Tuple[int, int]]:
         """
-        Identity of the position for repetition purposes.
+        The en-passant square if it matters for position identity, else None.
 
         Under FIDE rules two positions are the same when the same pieces
         stand on the same squares, the same side is to move, and the same
@@ -266,16 +273,24 @@ class Board:
         could still be illegal because of a pin), which can only make two
         equal positions look different, never invent a repetition.
         """
-        ep = None
-        if self.en_passant is not None:
-            r, c = self.en_passant
-            pawn, pr = ('P', r + 1) if self.turn == 'w' else ('p', r - 1)
-            row = self.squares[pr]
-            if (c > 0 and row[c - 1] == pawn) or (c < 7 and row[c + 1] == pawn):
-                ep = self.en_passant
+        if self.en_passant is None:
+            return None
+        r, c = self.en_passant
+        pawn, pr = ('P', r + 1) if self.turn == 'w' else ('p', r - 1)
+        row = self.squares[pr]
+        if (c > 0 and row[c - 1] == pawn) or (c < 7 and row[c + 1] == pawn):
+            return self.en_passant
+        return None
+
+    def position_key(self) -> tuple:
+        """
+        Readable identity of the position for repetition purposes: the
+        same information the Zobrist hash encodes (see ep_square_for_key).
+        Kept as the reference definition for tests; the engine uses self.hash.
+        """
         return (''.join(map(''.join, self.squares)), self.turn,
                 self.castling['wK'], self.castling['wQ'],
-                self.castling['bK'], self.castling['bQ'], ep)
+                self.castling['bK'], self.castling['bQ'], self.ep_square_for_key())
 
     def to_fen(self) -> str:
         """Export current position as a FEN string."""
@@ -325,11 +340,11 @@ class Board:
         """
         Apply a move, saving enough info to undo it later.
 
-        record_key=False skips computing the repetition key. The legality
-        filter uses this for its make-check-undo probes, which are undone
-        immediately and never become part of the game or search line;
-        building a key for each of them was ~15% of search time. Such a
-        probe must be undone before any other move is made.
+        record_key=False leaves the move out of the repetition history
+        (board.keys). The legality filter uses this for its make-check-undo
+        probes, which are undone immediately and never become part of the
+        game or search line. Such a probe must be undone before any other
+        move is made.
         """
         fr, fc = move.from_sq
         tr, tc = move.to_sq
@@ -340,6 +355,18 @@ class Board:
         move.prev_en_passant = self.en_passant
         move.prev_castling   = dict(self.castling)
         move.prev_halfmove   = self.halfmove_clock
+        move.prev_hash       = self.hash
+        move.was_en_passant  = False    # reset: a Move object may be made again
+        move.was_castling    = False
+
+        # Zobrist update, part 1: XOR out the old castling rights and
+        # en-passant state and the moving piece on its old square.
+        h = self.hash ^ CASTLE_KEYS[castle_index(self.castling)] ^ PIECE_KEYS[piece][fr][fc]
+        old_ep = self.ep_square_for_key()
+        if old_ep is not None:
+            h ^= EP_KEYS[old_ep[1]]
+        if move.captured != '.':
+            h ^= PIECE_KEYS[move.captured][tr][tc]
 
         # Halfmove clock resets on pawn moves and captures
         self.halfmove_clock = 0 if (piece.upper() == 'P' or move.captured != '.') \
@@ -348,6 +375,7 @@ class Board:
         # En-passant capture — remove the captured pawn
         if piece.upper() == 'P' and self.en_passant == (tr, tc):
             move.was_en_passant = True
+            h ^= PIECE_KEYS[self.squares[fr][tc]][fr][tc]
             self.squares[fr][tc] = '.'  # The captured pawn sits on the mover's rank
 
         # Set new en-passant target (double pawn push)
@@ -363,7 +391,9 @@ class Board:
             rook_col_to   = 5 if tc > fc else 3
             move.castling_rook_from = (fr, rook_col_from)
             move.castling_rook_to   = (fr, rook_col_to)
-            self.squares[fr][rook_col_to]   = self.squares[fr][rook_col_from]
+            rook = self.squares[fr][rook_col_from]
+            h ^= PIECE_KEYS[rook][fr][rook_col_from] ^ PIECE_KEYS[rook][fr][rook_col_to]
+            self.squares[fr][rook_col_to]   = rook
             self.squares[fr][rook_col_from] = '.'
 
         # Place piece (handle promotion)
@@ -371,6 +401,7 @@ class Board:
         if move.promotion and self.turn == 'b':
             landing = landing.lower()
         self.squares[tr][tc] = landing
+        h ^= PIECE_KEYS[landing][tr][tc]
         if piece == 'K' or piece == 'k':
             self.king_sq[self.turn] = (tr, tc)
         self.squares[fr][fc] = '.'
@@ -385,9 +416,17 @@ class Board:
         if self.turn == 'b':
             self.fullmove_number += 1
         self.turn = self.opponent()
+
+        # Zobrist update, part 2: XOR in the new rights, side and en passant.
+        h ^= CASTLE_KEYS[castle_index(self.castling)] ^ SIDE_KEY
+        new_ep = self.ep_square_for_key()
+        if new_ep is not None:
+            h ^= EP_KEYS[new_ep[1]]
+        self.hash = h
+
         self.history.append(move)
         if record_key:
-            self.keys.append(self.position_key())
+            self.keys.append(h)
 
     def undo_move(self):
         """Restore the board to its state before the last move."""
@@ -431,6 +470,7 @@ class Board:
         self.en_passant      = move.prev_en_passant
         self.castling        = move.prev_castling
         self.halfmove_clock  = move.prev_halfmove
+        self.hash            = move.prev_hash
         if self.turn == 'b':
             self.fullmove_number -= 1
 
