@@ -110,6 +110,7 @@ TT = TranspositionTable()
 def new_game():
     """Forget everything learned in earlier searches (new game / new position)."""
     TT.clear()
+    _reset_ordering_heuristics()
 
 
 # Time control for the current search (set by search_position).
@@ -150,7 +151,97 @@ def _mvv_lva(board: Board, move: Move) -> int:
 
 
 def _order_moves(board: Board, moves: list) -> list:
+    """Captures first, by MVV-LVA (used by quiescence and as a fallback)."""
     return sorted(moves, key=lambda m: _mvv_lva(board, m), reverse=True)
+
+
+# ── Move ordering for the main search ─────────────────────────────────────────
+# Alpha-beta prunes most when the best move comes first, so moves are
+# sorted by how likely they are to be best (biggest score first):
+#
+#   1. The transposition-table move: what an earlier search of this very
+#      position found best. Usually still best.
+#   2. Captures, most valuable victim first (MVV-LVA).
+#   3. Promotions.
+#   4. Killer moves: quiet moves that caused a cut-off at the same ply in
+#      a sibling line. Positions at the same depth often share a refutation
+#      (e.g. a quiet move that wins material by force).
+#   5. Other quiet moves by the history heuristic: how often each
+#      (from, to) move caused a cut-off anywhere in the search, weighted by
+#      depth^2 so cut-offs near the root, which save most work, count more.
+#
+# Python's sort is stable, so ties keep move-generation order.
+
+TT_MOVE_BONUS   = 1_000_000
+CAPTURE_BONUS   =   100_000
+PROMOTION_BONUS =    90_000
+KILLER_BONUS    =    80_000     # first killer; the second gets 1_000 less
+HISTORY_MAX     =    50_000     # history scores stay below the killer band
+
+_killers = [[None, None] for _ in range(MAX_PLY)]
+_history = {'w': {}, 'b': {}}   # colour -> {(from_sq, to_sq): score}
+
+
+def _reset_ordering_heuristics():
+    for slot in _killers:
+        slot[0] = slot[1] = None
+    _history['w'].clear()
+    _history['b'].clear()
+
+
+def _is_quiet(board: Board, move: Move) -> bool:
+    """Not a capture (including en passant) and not a promotion."""
+    if move.promotion is not None:
+        return False
+    tr, tc = move.to_sq
+    if board.squares[tr][tc] != '.':
+        return False
+    fr, fc = move.from_sq
+    # A pawn moving diagonally onto an empty square is an en-passant capture.
+    return not (board.squares[fr][fc] in 'Pp' and fc != tc)
+
+
+def _order_search_moves(board: Board, moves: list, ply: int, tt_move) -> list:
+    killers = _killers[ply]
+    history = _history[board.turn]
+    squares = board.squares
+
+    def score(move):
+        key = _move_key(move)
+        if key == tt_move:
+            return TT_MOVE_BONUS
+        tr, tc = move.to_sq
+        fr, fc = move.from_sq
+        victim = squares[tr][tc]
+        if victim != '.' or (squares[fr][fc] in 'Pp' and fc != tc):
+            attacker = squares[fr][fc].upper()
+            value = PIECE_VALUES.get(victim.upper(), PIECE_VALUES['P'])  # ep: a pawn
+            return CAPTURE_BONUS + value - PIECE_VALUES[attacker] // 10
+        if move.promotion is not None:
+            return PROMOTION_BONUS + PIECE_VALUES[move.promotion]
+        if key == killers[0]:
+            return KILLER_BONUS
+        if key == killers[1]:
+            return KILLER_BONUS - 1_000
+        return history.get((move.from_sq, move.to_sq), 0)
+
+    return sorted(moves, key=score, reverse=True)
+
+
+def _record_cutoff(board: Board, move: Move, ply: int, depth: int):
+    """A quiet move refuted this node: remember it as a killer and in history."""
+    key = _move_key(move)
+    killers = _killers[ply]
+    if killers[0] != key:
+        killers[1] = killers[0]
+        killers[0] = key
+    history = _history[board.turn]
+    hkey = (move.from_sq, move.to_sq)
+    history[hkey] = history.get(hkey, 0) + depth * depth
+    if history[hkey] > HISTORY_MAX:
+        # Halve everything so old successes fade and scores stay in band.
+        for k in history:
+            history[k] //= 2
 
 
 # ── Alpha-Beta search ─────────────────────────────────────────────────────────
@@ -311,8 +402,10 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     alpha_orig, beta_orig = alpha, beta
     key = board.hash
     use_tt = board.halfmove_clock + depth < 100
+    entry = TT.probe(key)
+    # The stored move is only used for ordering, which is always safe.
+    tt_move = entry.move if entry is not None else None
     if use_tt and ply > 0:
-        entry = TT.probe(key)
         if entry is not None and entry.depth >= depth:
             score = score_from_tt(entry.score, ply, MATE - MAX_PLY)
             if entry.flag == EXACT:
@@ -333,7 +426,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
         return DRAW, None
 
     # ── Recursive case ───────────────────────────────────────────────────────
-    legal_moves = _order_moves(board, legal_moves)
+    legal_moves = _order_search_moves(board, legal_moves, ply, tt_move)
     if ply == 0 and _root_first is not None:
         # Previous iteration's best move goes first (iterative deepening).
         for i, move in enumerate(legal_moves):
@@ -356,6 +449,8 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                 best_move  = move
             alpha = max(alpha, score)
             if beta <= alpha:
+                if _is_quiet(board, move):
+                    _record_cutoff(board, move, ply, depth)
                 break          # ← Beta cut-off: minimiser won't allow this branch
     else:
         best_score = INF
@@ -369,6 +464,8 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                 best_move  = move
             beta = min(beta, score)
             if beta <= alpha:
+                if _is_quiet(board, move):
+                    _record_cutoff(board, move, ply, depth)
                 break          # ← Alpha cut-off: maximiser won't allow this branch
 
     # ── Transposition table store ────────────────────────────────────────────
@@ -427,6 +524,7 @@ def search_position(board: Board, depth: Optional[int] = None,
     _root_first = None
     root_history = len(board.history)
     TT.new_search()
+    _reset_ordering_heuristics()
 
     legal = get_legal_moves(board)
     if not legal:
