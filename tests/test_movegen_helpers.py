@@ -9,19 +9,21 @@ from moves import has_legal_move, is_attacked, is_in_check
 
 
 def _load_v1_is_attacked():
-    """The original, obviously-correct ray-walking is_attacked from baseline/v1.
+    """The original, obviously-correct moves module from baseline/v1.
 
     Loaded under a different module name so it cannot clash with v2's moves.
-    It only reads board.squares and board.in_bounds, which v2's Board has.
+    Its functions only use Board features v2 still has (squares, turn,
+    castling, en_passant, in_bounds, color, make/undo).
     """
     path = os.path.join(ROOT, "baseline", "v1", "moves.py")
     spec = importlib.util.spec_from_file_location("v1_moves_reference", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return module.is_attacked
+    return module
 
 
-v1_is_attacked = _load_v1_is_attacked()
+_v1_moves = _load_v1_is_attacked()
+v1_is_attacked = _v1_moves.is_attacked
 
 POSITIONS = [
     Board.STARTING_FEN,
@@ -81,6 +83,20 @@ class IsAttackedTest(unittest.TestCase):
         for fen in POSITIONS:
             walk(Board(fen), 2, visit)
         self.assertEqual(checked[0], 4519 * 128)
+
+
+
+class GenerationOrderTest(unittest.TestCase):
+    def test_same_moves_in_same_order_as_v1(self):
+        """Move ordering uses a stable sort, so generation order decides ties.
+        v2's table-driven generator must produce v1's exact sequence."""
+        def visit(board):
+            ours = [m.to_algebraic() for m in get_legal_moves(board)]
+            theirs = [m.to_algebraic() for m in _v1_moves.get_legal_moves(board)]
+            self.assertEqual(ours, theirs, board.to_fen())
+
+        for fen in POSITIONS:
+            walk(Board(fen), 2, visit)
 
 
 if __name__ == "__main__":
