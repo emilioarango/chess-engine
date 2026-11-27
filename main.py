@@ -18,7 +18,8 @@ Controls during the game:
 
 import sys
 from board import Board, Move
-from moves import get_legal_moves, is_checkmate, is_stalemate, is_in_check
+from moves import get_legal_moves, is_in_check
+from rules import game_result
 from search import find_best_move
 
 
@@ -51,19 +52,29 @@ def print_header(human_color, auto, depth):
     print("  " + "─" * 38)
 
 
+DRAW_MESSAGES = {
+    'stalemate':             "Stalemate — it's a draw!",
+    'fifty-move rule':       "Draw by the fifty-move rule.",
+    'threefold repetition':  "Draw by threefold repetition.",
+    'insufficient material': "Draw: neither side has enough material to mate.",
+}
+
+
 def game_over_message(board):
-    """Check and print game-over conditions. Returns True if the game is over."""
-    if is_checkmate(board):
-        winner = 'Black' if board.turn == 'w' else 'White'
-        print(f"\n  ♛  Checkmate!  {winner} wins!\n")
-        return True
-    if is_stalemate(board):
-        print("\n  ½  Stalemate — it's a draw!\n")
-        return True
-    if board.halfmove_clock >= 100:
-        print("\n  ½  Draw by the fifty-move rule.\n")
-        return True
-    return False
+    """Check and print game-over conditions. Returns True if the game is over.
+
+    Uses rules.game_result, the same rules the search uses. Fifty-move and
+    threefold draws end the game automatically (there is nobody to claim them).
+    """
+    result = game_result(board)
+    if result is None:
+        return False
+    if result.reason == 'checkmate':
+        winner = 'White' if result.score == '1-0' else 'Black'
+        print(f"\n  ♛  Checkmate!  {winner} wins!  ({result.score})\n")
+    else:
+        print(f"\n  ½  {DRAW_MESSAGES[result.reason]}  ({result.score})\n")
+    return True
 
 
 def human_turn(board) -> bool:
@@ -144,7 +155,12 @@ def play():
             print()
             move = find_best_move(board, depth=depth)
             if move is None:
-                break
+                # Cannot happen: game_over_message ended the game if no legal
+                # move existed. Fail loudly rather than stop silently (v1 did).
+                print("  ✗  Internal error: engine found no move in a live position.",
+                      file=sys.stderr)
+                print(f"     FEN: {board.to_fen()}", file=sys.stderr)
+                sys.exit(1)
             board.make_move(move)
             board.display(perspective=human_color if not auto else 'w')
         else:
