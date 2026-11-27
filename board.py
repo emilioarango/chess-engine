@@ -211,8 +211,6 @@ class Board:
         self.squares[fr][fc] = '.'
 
         # Update castling rights whenever king or rook moves/is captured
-        _cr_squares = {(7,4):'wK',(7,4):'wQ',(0,4):'bK',(0,4):'bQ',
-                       (7,7):'wK',(7,0):'wQ',(0,7):'bK',(0,0):'bQ'}
         if piece == 'K': self.castling['wK'] = self.castling['wQ'] = False
         if piece == 'k': self.castling['bK'] = self.castling['bQ'] = False
         for sq_key, right in [((7,7),'wK'),((7,0),'wQ'),((0,7),'bK'),((0,0),'bQ')]:
