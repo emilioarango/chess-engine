@@ -44,7 +44,7 @@ winner. Two reasons for using a large *finite* number instead of infinity:
 """
 
 from board import Board, Move
-from moves import get_legal_moves, is_checkmate, is_stalemate
+from moves import get_legal_moves, has_legal_move, is_in_check
 from evaluate import evaluate, PIECE_VALUES
 from rules import is_fifty_move_draw, is_insufficient_material
 from typing import NamedTuple, Optional, Tuple
@@ -143,13 +143,23 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     nodes += 1
 
     # ── Terminal conditions ──────────────────────────────────────────────────
-    if is_checkmate(board):
-        # The side to move is mated. Subtracting ply makes a nearer mate a
-        # bigger win for the attacker and a bigger loss for the defender.
-        return (-(MATE - ply) if maximising else MATE - ply), None
+    # Legal moves are generated once per node and reused for both the
+    # checkmate/stalemate test and the move loop. At a leaf (depth 0) we
+    # never loop over moves, so we only ask whether *any* legal move exists,
+    # which usually stops after the first move tried.
+    if depth == 0:
+        legal_moves = None
+        has_moves = has_legal_move(board)
+    else:
+        legal_moves = get_legal_moves(board)
+        has_moves = bool(legal_moves)
 
-    if is_stalemate(board):
-        return 0, None
+    if not has_moves:
+        if is_in_check(board, board.turn):
+            # Checkmate. Subtracting ply makes a nearer mate a bigger win
+            # for the attacker and a bigger loss for the defender.
+            return (-(MATE - ply) if maximising else MATE - ply), None
+        return 0, None                                  # stalemate
 
     # Rule-based draws are only scored below the root: at the root we must
     # still return a move even if the game could be claimed drawn there.
@@ -163,7 +173,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
         return evaluate(board), None
 
     # ── Recursive case ───────────────────────────────────────────────────────
-    legal_moves = _order_moves(board, get_legal_moves(board))
+    legal_moves = _order_moves(board, legal_moves)
     # Start with a real move rather than None: even if every move scores
     # badly, the caller always gets a legal move back.
     best_move: Optional[Move] = legal_moves[0]

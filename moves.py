@@ -117,6 +117,24 @@ def get_legal_moves(board: Board) -> List[Move]:
     return legal
 
 
+def has_legal_move(board: Board) -> bool:
+    """
+    True if the side to move has at least one legal move.
+
+    Same answer as bool(get_legal_moves(board)) but stops at the first legal
+    move found. Leaf nodes of the search only need this yes/no answer (to
+    tell checkmate and stalemate from a normal position), and in a typical
+    position the very first pseudo-legal move is legal.
+    """
+    for move in _pseudo_legal_moves(board):
+        board.make_move(move)
+        legal = not _king_in_check(board)
+        board.undo_move()
+        if legal:
+            return True
+    return False
+
+
 def is_checkmate(board: Board) -> bool:
     return is_in_check(board, board.turn) and not get_legal_moves(board)
 
