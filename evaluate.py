@@ -139,6 +139,18 @@ MG_TABLES = {
 }
 EG_TABLES = dict(MG_TABLES, K=KING_EG_TABLE)
 
+# ── Pawn structure (mg, eg) ───────────────────────────────────────────────────
+# Passed pawn: no enemy pawn in front of it on its own or an adjacent file,
+# so nothing but pieces can stop it promoting. Worth more the further it
+# has advanced (index = rank from its own side, 0..7) and much more in the
+# endgame, when fewer pieces remain to blockade it.
+PASSED_PAWN_MG = [0,  5, 10, 15, 25,  40,  60, 0]
+PASSED_PAWN_EG = [0, 10, 15, 25, 45,  70, 110, 0]
+# Doubled pawns block each other and cannot defend each other.
+DOUBLED_PAWN_MG, DOUBLED_PAWN_EG = -10, -20     # per extra pawn on a file
+# Isolated pawn: no friendly pawn on either adjacent file can ever defend it.
+ISOLATED_PAWN_MG, ISOLATED_PAWN_EG = -10, -15
+
 # Game phase: how much each piece counts towards "still a middlegame".
 PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}
 MAX_PHASE = 24          # start position: 4 knights + 4 bishops + 4*2 rooks + 2*4 queens
@@ -159,6 +171,48 @@ def _blend(mg: int, eg: int, phase: int) -> int:
     return total // MAX_PHASE if total >= 0 else -((-total) // MAX_PHASE)
 
 
+def _is_passed(row, col, white: bool, enemy_pawns) -> bool:
+    """No enemy pawn ahead of (row, col) on its own or an adjacent file."""
+    if white:   # White moves toward row 0
+        return not any(er < row and abs(ec - col) <= 1 for er, ec in enemy_pawns)
+    return not any(er > row and abs(ec - col) <= 1 for er, ec in enemy_pawns)
+
+
+def _pawn_structure(white_pawns, black_pawns):
+    """Passed, doubled and isolated pawns. Returns (mg, eg), White's view.
+
+    white_pawns / black_pawns are lists of (row, col). Row 0 is rank 8, so
+    White pawns advance toward row 0 and Black pawns toward row 7.
+    """
+    mg = eg = 0
+    white_files = [0] * 8
+    black_files = [0] * 8
+    for _, c in white_pawns:
+        white_files[c] += 1
+    for _, c in black_pawns:
+        black_files[c] += 1
+
+    for files, sign in ((white_files, 1), (black_files, -1)):
+        for c in range(8):
+            if files[c] > 1:
+                mg += sign * DOUBLED_PAWN_MG * (files[c] - 1)
+                eg += sign * DOUBLED_PAWN_EG * (files[c] - 1)
+
+    for pawns, own_files, enemies, sign in ((white_pawns, white_files, black_pawns, 1),
+                                            (black_pawns, black_files, white_pawns, -1)):
+        for r, c in pawns:
+            left = own_files[c - 1] if c > 0 else 0
+            right = own_files[c + 1] if c < 7 else 0
+            if left == 0 and right == 0:
+                mg += sign * ISOLATED_PAWN_MG
+                eg += sign * ISOLATED_PAWN_EG
+            if _is_passed(r, c, sign == 1, enemies):
+                rank = 7 - r if sign == 1 else r     # 1 on its starting rank
+                mg += sign * PASSED_PAWN_MG[rank]
+                eg += sign * PASSED_PAWN_EG[rank]
+    return mg, eg
+
+
 def evaluate(board: Board) -> int:
     """
     Static evaluation of the position.
@@ -166,6 +220,7 @@ def evaluate(board: Board) -> int:
     """
     mg = eg = 0
     phase = 0
+    white_pawns, black_pawns = [], []
     for row in range(8):
         for col in range(8):
             piece = board.squares[row][col]
@@ -175,6 +230,10 @@ def evaluate(board: Board) -> int:
             ptype = piece.upper()
             value = PIECE_VALUES[ptype]
             phase += PHASE_WEIGHTS.get(ptype, 0)
+            if piece == 'P':
+                white_pawns.append((row, col))
+            elif piece == 'p':
+                black_pawns.append((row, col))
 
             if piece.isupper():          # White piece
                 mg += value + MG_TABLES[ptype][row][col]
@@ -182,5 +241,9 @@ def evaluate(board: Board) -> int:
             else:                        # Black piece (mirror the table)
                 mg -= value + MG_TABLES[ptype][7 - row][col]
                 eg -= value + EG_TABLES[ptype][7 - row][col]
+
+    pmg, peg = _pawn_structure(white_pawns, black_pawns)
+    mg += pmg
+    eg += peg
 
     return _blend(mg, eg, phase)

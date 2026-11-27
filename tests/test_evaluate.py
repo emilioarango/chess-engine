@@ -81,5 +81,41 @@ class TaperedEvalTest(unittest.TestCase):
             self.assertEqual(_blend(-mg, -eg, ph), -_blend(mg, eg, ph))
 
 
+
+class PawnStructureTest(unittest.TestCase):
+    def pawns(self, white, black):
+        from evaluate import _pawn_structure
+        sq = lambda n: ("87654321".index(n[1]), "abcdefgh".index(n[0]))
+        return _pawn_structure([sq(n) for n in white], [sq(n) for n in black])
+
+    def test_passed_pawn_bonus_grows_with_rank(self):
+        scores = [self.pawns([f"d{r}"], [])[1] for r in range(2, 8)]
+        self.assertEqual(scores, sorted(scores))
+        self.assertGreater(scores[-1], scores[0])
+
+    def test_passed_pawn_detection(self):
+        from evaluate import _is_passed
+        sq = lambda n: ("87654321".index(n[1]), "abcdefgh".index(n[0]))
+        d4 = sq("d4")
+        self.assertTrue(_is_passed(*d4, True, []))
+        self.assertFalse(_is_passed(*d4, True, [sq("d6")]))     # same file, ahead
+        self.assertFalse(_is_passed(*d4, True, [sq("e6")]))     # adjacent file, ahead
+        self.assertTrue(_is_passed(*d4, True, [sq("e3")]))      # behind: no longer relevant
+        self.assertTrue(_is_passed(*d4, True, [sq("f5")]))      # two files away
+        d5 = sq("d5")                                           # Black pawn on d5
+        self.assertFalse(_is_passed(*d5, False, [sq("c3")]))
+        self.assertTrue(_is_passed(*d5, False, [sq("c6")]))
+
+    def test_doubled_and_isolated_penalised(self):
+        healthy = self.pawns(["c2", "d2", "e2"], ["c7", "d7", "e7"])
+        doubled = self.pawns(["c2", "d2", "d3"], ["c7", "d7", "e7"])
+        isolated = self.pawns(["a2", "d2", "e2"], ["c7", "d7", "e7"])
+        self.assertLess(doubled[0], healthy[0])
+        self.assertLess(isolated[0], healthy[0])
+
+    def test_symmetric_pawn_structure_is_zero(self):
+        self.assertEqual(self.pawns(["a2", "c3", "c4", "h5"], ["a7", "c6", "c5", "h4"]), (0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()
