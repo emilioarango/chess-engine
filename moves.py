@@ -13,65 +13,107 @@ from board import Board, Move
 from typing import List, Tuple, Optional
 
 
+# ── Precomputed geometry ─────────────────────────────────────────────────────
+# Where each piece type could go from each square on an empty board, worked
+# out once at import. Lookups replace the bounds checks that used to run on
+# every step of every ray (in_bounds alone was ~10% of search time).
+#   KNIGHT_TARGETS[r][c]   squares a knight on (r, c) attacks
+#   KING_TARGETS[r][c]     squares a king on (r, c) attacks
+#   DIAGONAL_RAYS[r][c]    4 rays (lists of squares, nearest first)
+#   STRAIGHT_RAYS[r][c]    4 rays along the rank and file
+
+KNIGHT_STEPS   = ((-2,-1),(-2,1),(-1,-2),(-1,2),(1,-2),(1,2),(2,-1),(2,1))
+KING_STEPS     = ((-1,-1),(-1,0),(-1,1),(0,-1),(0,1),(1,-1),(1,0),(1,1))
+DIAGONAL_DIRS  = ((-1,-1),(-1,1),(1,-1),(1,1))
+STRAIGHT_DIRS  = ((-1,0),(1,0),(0,-1),(0,1))
+
+
+def _on_board(r, c):
+    return 0 <= r < 8 and 0 <= c < 8
+
+
+def _targets(steps):
+    return [[[(r + dr, c + dc) for dr, dc in steps if _on_board(r + dr, c + dc)]
+             for c in range(8)] for r in range(8)]
+
+
+def _rays(directions):
+    table = []
+    for r in range(8):
+        row = []
+        for c in range(8):
+            rays = []
+            for dr, dc in directions:
+                ray, nr, nc = [], r + dr, c + dc
+                while _on_board(nr, nc):
+                    ray.append((nr, nc))
+                    nr += dr; nc += dc
+                if ray:
+                    rays.append(ray)
+            row.append(rays)
+        table.append(row)
+    return table
+
+
+KNIGHT_TARGETS = _targets(KNIGHT_STEPS)
+KING_TARGETS   = _targets(KING_STEPS)
+DIAGONAL_RAYS  = _rays(DIAGONAL_DIRS)
+STRAIGHT_RAYS  = _rays(STRAIGHT_DIRS)
+
+
 # ── Attack detection (no recursion) ──────────────────────────────────────────
 
 def is_attacked(board: Board, sq: Tuple[int, int], by_color: str) -> bool:
     """
     Return True if `sq` is attacked by any piece of `by_color`.
-    Uses ray-casting and pattern matching — no move generation, no recursion.
+
+    Works backwards from the target square: a knight attacks sq exactly when
+    sq is a knight's jump away from it, a bishop when it sits first on a
+    diagonal ray from sq, and so on. No move generation, no recursion.
     """
     row, col = sq
-    opp = by_color
-
-    # Pawn attacks — a white pawn at (r+1, c±1) attacks (r, c)
-    if opp == 'w':
-        for dc in (-1, 1):
-            r, c = row + 1, col + dc
-            if board.in_bounds(r, c) and board.squares[r][c] == 'P':
-                return True
+    squares = board.squares
+    if by_color == 'w':
+        pawn, knight, bishop, rook, queen, king = 'P', 'N', 'B', 'R', 'Q', 'K'
+        pawn_row = row + 1          # a white pawn attacks diagonally upward
     else:
-        for dc in (-1, 1):
-            r, c = row - 1, col + dc
-            if board.in_bounds(r, c) and board.squares[r][c] == 'p':
-                return True
+        pawn, knight, bishop, rook, queen, king = 'p', 'n', 'b', 'r', 'q', 'k'
+        pawn_row = row - 1
 
-    # Knight attacks
-    knight = 'N' if opp == 'w' else 'n'
-    for dr, dc in ((-2,-1),(-2,1),(-1,-2),(-1,2),(1,-2),(1,2),(2,-1),(2,1)):
-        r, c = row + dr, col + dc
-        if board.in_bounds(r, c) and board.squares[r][c] == knight:
+    # Pawns
+    if 0 <= pawn_row < 8:
+        if col > 0 and squares[pawn_row][col - 1] == pawn:
+            return True
+        if col < 7 and squares[pawn_row][col + 1] == pawn:
             return True
 
-    # Bishop / Queen diagonals
-    bq = ('B','Q') if opp == 'w' else ('b','q')
-    for dr, dc in ((-1,-1),(-1,1),(1,-1),(1,1)):
-        r, c = row + dr, col + dc
-        while board.in_bounds(r, c):
-            p = board.squares[r][c]
-            if p != '.':
-                if p in bq: return True
-                break
-            r += dr; c += dc
+    # Knights
+    for r, c in KNIGHT_TARGETS[row][col]:
+        if squares[r][c] == knight:
+            return True
 
-    # Rook / Queen straights
-    rq = ('R','Q') if opp == 'w' else ('r','q')
-    for dr, dc in ((-1,0),(1,0),(0,-1),(0,1)):
-        r, c = row + dr, col + dc
-        while board.in_bounds(r, c):
-            p = board.squares[r][c]
+    # Bishops / queens: the first piece met along each diagonal ray decides.
+    for ray in DIAGONAL_RAYS[row][col]:
+        for r, c in ray:
+            p = squares[r][c]
             if p != '.':
-                if p in rq: return True
+                if p == bishop or p == queen:
+                    return True
                 break
-            r += dr; c += dc
 
-    # King attacks
-    king = 'K' if opp == 'w' else 'k'
-    for dr in (-1, 0, 1):
-        for dc in (-1, 0, 1):
-            if dr == dc == 0: continue
-            r, c = row + dr, col + dc
-            if board.in_bounds(r, c) and board.squares[r][c] == king:
-                return True
+    # Rooks / queens along ranks and files.
+    for ray in STRAIGHT_RAYS[row][col]:
+        for r, c in ray:
+            p = squares[r][c]
+            if p != '.':
+                if p == rook or p == queen:
+                    return True
+                break
+
+    # King
+    for r, c in KING_TARGETS[row][col]:
+        if squares[r][c] == king:
+            return True
 
     return False
 

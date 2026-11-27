@@ -1,9 +1,27 @@
 """Fast move-generation helpers must agree exactly with the slow, obvious versions."""
 
+import importlib.util
+import os
 import unittest
 
-from helpers import Board, get_legal_moves
-from moves import has_legal_move, is_in_check
+from helpers import ROOT, Board, get_legal_moves
+from moves import has_legal_move, is_attacked, is_in_check
+
+
+def _load_v1_is_attacked():
+    """The original, obviously-correct ray-walking is_attacked from baseline/v1.
+
+    Loaded under a different module name so it cannot clash with v2's moves.
+    It only reads board.squares and board.in_bounds, which v2's Board has.
+    """
+    path = os.path.join(ROOT, "baseline", "v1", "moves.py")
+    spec = importlib.util.spec_from_file_location("v1_moves_reference", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.is_attacked
+
+
+v1_is_attacked = _load_v1_is_attacked()
 
 POSITIONS = [
     Board.STARTING_FEN,
@@ -44,6 +62,25 @@ class HasLegalMoveTest(unittest.TestCase):
         self.assertFalse(has_legal_move(Board(POSITIONS[5])))
         self.assertFalse(has_legal_move(Board(POSITIONS[6])))
         self.assertTrue(is_in_check(Board(POSITIONS[6]), 'b'))
+
+
+
+class IsAttackedTest(unittest.TestCase):
+    def test_matches_v1_on_every_square(self):
+        checked = [0]
+
+        def visit(board):
+            for r in range(8):
+                for c in range(8):
+                    for color in ("w", "b"):
+                        checked[0] += 1
+                        if is_attacked(board, (r, c), color) != v1_is_attacked(board, (r, c), color):
+                            self.fail("is_attacked differs at %s%s by %s in %s"
+                                      % ("abcdefgh"[c], "87654321"[r], color, board.to_fen()))
+
+        for fen in POSITIONS:
+            walk(Board(fen), 2, visit)
+        self.assertEqual(checked[0], 4519 * 128)
 
 
 if __name__ == "__main__":
