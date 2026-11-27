@@ -59,5 +59,27 @@ class SymmetryTest(unittest.TestCase):
         self.assertEqual(evaluate(Board()), 0)
 
 
+
+class TaperedEvalTest(unittest.TestCase):
+    def test_endgame_king_prefers_centre(self):
+        # Finding 3 of the review: v1 scored a central king in a pawn
+        # endgame 60 cp worse than a cornered one.
+        central = evaluate(Board("7k/8/8/8/3K4/8/P7/8 w - - 0 1"))
+        corner = evaluate(Board("7k/8/8/8/8/8/P7/7K w - - 0 1"))
+        self.assertGreater(central, corner)
+
+    def test_middlegame_king_prefers_shelter(self):
+        castled = evaluate(Board("r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2N2N2/PPPP1PPP/R1BQ1RK1 w - - 0 1"))
+        central = evaluate(Board("r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2NK1N2/PPPP1PPP/R1BQ3R w - - 0 1"))
+        self.assertGreater(castled, central)
+
+    def test_blend_endpoints_and_symmetry(self):
+        from evaluate import _blend, MAX_PHASE
+        self.assertEqual(_blend(100, -40, MAX_PHASE), 100)   # pure middlegame
+        self.assertEqual(_blend(100, -40, 0), -40)           # pure endgame
+        for mg, eg, ph in ((7, 3, 5), (101, -13, 11), (-55, 9, 23)):
+            self.assertEqual(_blend(-mg, -eg, ph), -_blend(mg, eg, ph))
+
+
 if __name__ == "__main__":
     unittest.main()

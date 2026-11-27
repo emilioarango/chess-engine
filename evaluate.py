@@ -5,13 +5,33 @@ Returns a score in centipawns (100 = 1 pawn advantage):
   Positive  →  White is better
   Negative  →  Black is better
 
-Two components:
+Components:
   1. Material: how many pieces each side has (and their values)
   2. Piece-square tables: bonuses for pieces on good squares
      (e.g. a knight in the centre is worth more than one on the edge)
+
+Tapered evaluation
+  What a good square is changes during the game. In the middlegame the
+  king must hide behind its pawns; in the endgame, with few pieces left to
+  attack it, it becomes a strong piece that belongs in the centre. So every
+  term is scored twice, as a middlegame (mg) and an endgame (eg) value,
+  and the two are blended by the game phase:
+
+      phase = remaining non-pawn material, weighted N=1 B=1 R=2 Q=4
+              (24 at the start, 0 with only kings and pawns)
+      score = (mg * phase + eg * (24 - phase)) / 24
+
+  Blending, rather than switching tables at some threshold, avoids a
+  sudden jump in the score when one more piece is traded.
+
+All weights are named constants in the WEIGHTS section below.
 """
 
 from board import Board
+
+# ═════════════════════════════════════════════════════════════════════════════
+# WEIGHTS: every tunable number in the evaluation lives in this section.
+# ═════════════════════════════════════════════════════════════════════════════
 
 # ── Piece values (centipawns) ─────────────────────────────────────────────────
 
@@ -85,7 +105,7 @@ QUEEN_TABLE = [
 ]
 
 # King wants to hide in the corner during the middlegame
-KING_TABLE = [
+KING_MG_TABLE = [
     [-30, -40, -40, -50, -50, -40, -40, -30],
     [-30, -40, -40, -50, -50, -40, -40, -30],
     [-30, -40, -40, -50, -50, -40, -40, -30],
@@ -96,38 +116,71 @@ KING_TABLE = [
     [ 20,  30,  10,   0,   0,  10,  30,  20],
 ]
 
-TABLES = {
+# In the endgame the king is an active piece: centralise it, keep it off
+# the edges where it is easily mated.
+KING_EG_TABLE = [
+    [-50, -40, -30, -20, -20, -30, -40, -50],
+    [-30, -20, -10,   0,   0, -10, -20, -30],
+    [-30, -10,  20,  30,  30,  20, -10, -30],
+    [-30, -10,  30,  40,  40,  30, -10, -30],
+    [-30, -10,  30,  40,  40,  30, -10, -30],
+    [-30, -10,  20,  30,  30,  20, -10, -30],
+    [-30, -30,   0,   0,   0,   0, -30, -30],
+    [-50, -30, -30, -30, -30, -30, -30, -50],
+]
+
+MG_TABLES = {
     'P': PAWN_TABLE,
     'N': KNIGHT_TABLE,
     'B': BISHOP_TABLE,
     'R': ROOK_TABLE,
     'Q': QUEEN_TABLE,
-    'K': KING_TABLE,
+    'K': KING_MG_TABLE,
 }
+EG_TABLES = dict(MG_TABLES, K=KING_EG_TABLE)
 
-# ── Evaluation function ───────────────────────────────────────────────────────
+# Game phase: how much each piece counts towards "still a middlegame".
+PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}
+MAX_PHASE = 24          # start position: 4 knights + 4 bishops + 4*2 rooks + 2*4 queens
+
+
+# ═════════════════════════════════════════════════════════════════════════════
+# EVALUATION
+# ═════════════════════════════════════════════════════════════════════════════
+
+def _blend(mg: int, eg: int, phase: int) -> int:
+    """Interpolate between middlegame and endgame scores.
+
+    Rounds toward zero, not down: with floor division a position and its
+    colour-mirrored twin could differ by one centipawn, breaking symmetry.
+    """
+    phase = min(phase, MAX_PHASE)
+    total = mg * phase + eg * (MAX_PHASE - phase)
+    return total // MAX_PHASE if total >= 0 else -((-total) // MAX_PHASE)
+
 
 def evaluate(board: Board) -> int:
     """
     Static evaluation of the position.
     Returns score in centipawns from White's perspective.
     """
-    score = 0
+    mg = eg = 0
+    phase = 0
     for row in range(8):
         for col in range(8):
             piece = board.squares[row][col]
             if piece == '.':
                 continue
 
-            ptype  = piece.upper()
-            value  = PIECE_VALUES.get(ptype, 0)
-            table  = TABLES.get(ptype)
+            ptype = piece.upper()
+            value = PIECE_VALUES[ptype]
+            phase += PHASE_WEIGHTS.get(ptype, 0)
 
             if piece.isupper():          # White piece
-                positional = table[row][col] if table else 0
-                score += value + positional
+                mg += value + MG_TABLES[ptype][row][col]
+                eg += value + EG_TABLES[ptype][row][col]
             else:                        # Black piece (mirror the table)
-                positional = table[7 - row][col] if table else 0
-                score -= value + positional
+                mg -= value + MG_TABLES[ptype][7 - row][col]
+                eg -= value + EG_TABLES[ptype][7 - row][col]
 
-    return score
+    return _blend(mg, eg, phase)
