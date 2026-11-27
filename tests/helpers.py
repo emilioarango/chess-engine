@@ -99,5 +99,6 @@ def snapshot(board: Board):
         board.fullmove_number,
         len(board.history),
         tuple(getattr(board, "keys", ())),   # repetition key stack (Phase 1+)
+        tuple(sorted(getattr(board, "king_sq", {}).items())),  # Phase 2+
         board.to_fen(),
     )

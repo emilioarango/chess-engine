@@ -78,27 +78,15 @@ def is_attacked(board: Board, sq: Tuple[int, int], by_color: str) -> bool:
 
 def is_in_check(board: Board, color: str) -> bool:
     """Return True if `color`'s king is currently in check."""
-    king = 'K' if color == 'w' else 'k'
-    for row in range(8):
-        for col in range(8):
-            if board.squares[row][col] == king:
-                return is_attacked(board, (row, col), board.opponent() if color == board.turn
-                                   else board.turn)
-    return True   # King missing — shouldn't happen in a valid game
+    attacker = 'b' if color == 'w' else 'w'
+    return is_attacked(board, board.king_sq[color], attacker)
 
 
 def _king_in_check(board: Board) -> bool:
     """Check if the side that just moved left their king in check."""
-    # After make_move, board.turn has already flipped to the opponent.
-    # We want to check the player who just moved, i.e. the current opponent.
-    color = board.opponent()
-    king = 'K' if color == 'w' else 'k'
-    attacker = board.turn              # the side now to move is the attacker
-    for row in range(8):
-        for col in range(8):
-            if board.squares[row][col] == king:
-                return is_attacked(board, (row, col), attacker)
-    return True
+    # After make_move, board.turn has already flipped to the opponent, so the
+    # player who just moved is board.opponent() and board.turn is the attacker.
+    return is_attacked(board, board.king_sq[board.opponent()], board.turn)
 
 
 # ── Legal move generation ─────────────────────────────────────────────────────

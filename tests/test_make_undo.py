@@ -135,5 +135,54 @@ class MakeUndoTest(unittest.TestCase):
                 walk(Board(fen), 2)
 
 
+
+def scan_kings(board):
+    """King squares found the slow way, by looking at every square."""
+    found = {}
+    for r in range(8):
+        for c in range(8):
+            if board.squares[r][c] == 'K':
+                found['w'] = (r, c)
+            elif board.squares[r][c] == 'k':
+                found['b'] = (r, c)
+    return found
+
+
+class KingTrackingTest(unittest.TestCase):
+    def test_king_squares_after_fen_load(self):
+        for fen in (Board.STARTING_FEN, KIWIPETE_W, POSITION4, PROMO_B):
+            with self.subTest(fen=fen):
+                board = Board(fen)
+                self.assertEqual(board.king_sq, scan_kings(board))
+
+    def test_king_squares_through_make_and_undo(self):
+        """Tracked king squares match a full scan at every node, after
+        every make and every undo, including castling (king moves two
+        squares) and positions where kings capture."""
+        checked = [0]
+
+        def walk(board, depth):
+            for move in get_legal_moves(board):
+                board.make_move(move)
+                self.assertEqual(board.king_sq, scan_kings(board), move.to_algebraic())
+                checked[0] += 1
+                if depth > 1:
+                    walk(board, depth - 1)
+                board.undo_move()
+                self.assertEqual(board.king_sq, scan_kings(board), move.to_algebraic())
+
+        for fen in (KIWIPETE_W, KIWIPETE_B, POSITION4, PROMO_W, PROMO_B,
+                    "8/8/8/3k4/3P4/8/8/4K3 b - - 0 1"):      # king can capture a pawn
+            with self.subTest(fen=fen):
+                walk(Board(fen), 3)
+        self.assertGreater(checked[0], 100000)
+
+    def test_castling_moves_king_square(self):
+        board, before, _ = MakeUndoTest().play(KIWIPETE_W, "e1g1")
+        self.assertEqual(board.king_sq['w'], sq("g1"))
+        board.undo_move()
+        self.assertEqual(board.king_sq['w'], sq("e1"))
+
+
 if __name__ == "__main__":
     unittest.main()

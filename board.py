@@ -191,6 +191,9 @@ class Board:
         # One position key per position reached, oldest first; keys[-1] is the
         # current position. Used to detect repetitions (see rules.py).
         self.keys: List[tuple] = []
+        # Square of each king, {'w': (row, col), 'b': (row, col)}. Kept up to
+        # date by make/undo so check detection need not scan the board.
+        self.king_sq: dict = {}
 
         # Only None means "start position"; an empty string is an invalid FEN.
         self.load_fen(self.STARTING_FEN if fen is None else fen)
@@ -245,6 +248,7 @@ class Board:
         self.en_passant      = en_passant
         self.halfmove_clock  = halfmove
         self.fullmove_number = fullmove
+        self.king_sq         = {'w': _find_king(squares, 'w'), 'b': _find_king(squares, 'b')}
 
         # A new position starts a new game record.
         self.history = []
@@ -359,6 +363,8 @@ class Board:
         if move.promotion and self.turn == 'b':
             landing = landing.lower()
         self.squares[tr][tc] = landing
+        if piece == 'K' or piece == 'k':
+            self.king_sq[self.turn] = (tr, tc)
         self.squares[fr][fc] = '.'
 
         # Update castling rights whenever king or rook moves/is captured
@@ -392,6 +398,8 @@ class Board:
             piece = self.squares[tr][tc]
 
         self.squares[fr][fc] = piece
+        if piece == 'K' or piece == 'k':
+            self.king_sq[self.turn] = (fr, fc)
 
         # Restore captured square
         self.squares[tr][tc] = '.' if move.was_en_passant else move.captured
