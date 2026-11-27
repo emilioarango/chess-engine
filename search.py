@@ -27,20 +27,52 @@ MOVE ORDERING
 ─────────────────────────────────────────────────────────────────────────────
 Alpha-beta is most effective when the best move is searched first.
 A cheap heuristic: try captures (especially winning captures) before quiet moves.
+
+─────────────────────────────────────────────────────────────────────────────
+MATE SCORES
+─────────────────────────────────────────────────────────────────────────────
+A checkmate found `ply` half-moves below the root scores MATE - ply for the
+winner. Two reasons for using a large *finite* number instead of infinity:
+
+  • Distance matters. inf - 3 == inf, so with infinite scores a mate in 1
+    and a mate in 5 look identical and the engine may "play around" a mate
+    forever. MATE - ply makes shorter wins score higher and, for the losing
+    side, longer resistance score higher.
+  • Every real score (even being mated) must beat the starting bound -INF.
+    With infinities a forced loss scored exactly -inf, never beat the
+    initial best score, and the search returned no move at all.
 """
 
 from board import Board, Move
 from moves import get_legal_moves, is_checkmate, is_stalemate
 from evaluate import evaluate, PIECE_VALUES
-from typing import Optional, Tuple
+from typing import NamedTuple, Optional, Tuple
 import time
 
-INF = float('inf')
+MATE = 100_000          # score of "checkmate right now", before ply adjustment
+MAX_PLY = 1_000         # no search goes this deep, so |score| > MATE - MAX_PLY means mate
+INF = 1_000_000         # search window bound; larger than any reachable score
 
 # Number of positions visited (calls to _alpha_beta) by the most recent
-# find_best_move. Used for benchmarking (nodes per second); it is only
-# counted, never read by the search, so it cannot change which move is chosen.
+# search. Used for benchmarking (nodes per second); it is only counted,
+# never read by the search, so it cannot change which move is chosen.
 nodes = 0
+
+
+class SearchResult(NamedTuple):
+    move: Optional[Move]    # None only when the side to move has no legal move
+    score: int              # centipawns from White's perspective, or a mate score
+    nodes: int              # positions visited
+
+
+def is_mate_score(score: int) -> bool:
+    return abs(score) > MATE - MAX_PLY
+
+
+def mate_in_moves(score: int) -> int:
+    """Full moves until mate for a mate score (positive: White mates)."""
+    plies = MATE - abs(score)
+    return (plies + 1) // 2
 
 
 # ── Move ordering ─────────────────────────────────────────────────────────────
@@ -66,11 +98,12 @@ def _order_moves(board: Board, moves: list) -> list:
 
 # ── Alpha-Beta search ─────────────────────────────────────────────────────────
 
-def _alpha_beta(board: Board, depth: int, alpha: float, beta: float,
-                maximising: bool) -> Tuple[float, Optional[Move]]:
+def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
+                maximising: bool, ply: int) -> Tuple[int, Optional[Move]]:
     """
     Recursive minimax with alpha-beta pruning.
 
+    `ply` is the distance from the root, used to score mates by distance.
     Returns (score, best_move).
     score is always from White's perspective (positive = White winning).
     """
@@ -79,10 +112,9 @@ def _alpha_beta(board: Board, depth: int, alpha: float, beta: float,
 
     # ── Terminal conditions ──────────────────────────────────────────────────
     if is_checkmate(board):
-        # The side to move has no legal moves and is in check — they lose.
-        # Return a large penalty for the loser (with depth adjustment so
-        # the engine prefers mates that happen sooner).
-        return (-INF + depth if maximising else INF - depth), None
+        # The side to move is mated. Subtracting ply makes a nearer mate a
+        # bigger win for the attacker and a bigger loss for the defender.
+        return (-(MATE - ply) if maximising else MATE - ply), None
 
     if is_stalemate(board):
         return 0, None
@@ -92,13 +124,15 @@ def _alpha_beta(board: Board, depth: int, alpha: float, beta: float,
 
     # ── Recursive case ───────────────────────────────────────────────────────
     legal_moves = _order_moves(board, get_legal_moves(board))
-    best_move: Optional[Move] = None
+    # Start with a real move rather than None: even if every move scores
+    # badly, the caller always gets a legal move back.
+    best_move: Optional[Move] = legal_moves[0]
 
     if maximising:
         best_score = -INF
         for move in legal_moves:
             board.make_move(move)
-            score, _ = _alpha_beta(board, depth - 1, alpha, beta, False)
+            score, _ = _alpha_beta(board, depth - 1, alpha, beta, False, ply + 1)
             board.undo_move()
 
             if score > best_score:
@@ -114,7 +148,7 @@ def _alpha_beta(board: Board, depth: int, alpha: float, beta: float,
         best_score = INF
         for move in legal_moves:
             board.make_move(move)
-            score, _ = _alpha_beta(board, depth - 1, alpha, beta, True)
+            score, _ = _alpha_beta(board, depth - 1, alpha, beta, True, ply + 1)
             board.undo_move()
 
             if score < best_score:
@@ -129,32 +163,47 @@ def _alpha_beta(board: Board, depth: int, alpha: float, beta: float,
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
+def search_position(board: Board, depth: int) -> SearchResult:
+    """
+    Search the position to `depth` plies without printing anything.
+
+    Returns a move whenever the side to move has a legal move; the move is
+    None only if the game is already over by checkmate or stalemate.
+    The board is left exactly as it was given.
+    """
+    if not isinstance(depth, int) or depth < 1:
+        raise ValueError("search depth must be a positive integer, got %r" % (depth,))
+    global nodes
+    nodes = 0
+    score, move = _alpha_beta(board, depth, -INF, INF, board.turn == 'w', 0)
+    return SearchResult(move, score, nodes)
+
+
+def format_score(score: int) -> str:
+    """Human-readable score: '+0.35' (pawns) or 'Mate in 2' / '-Mate in 2'."""
+    if is_mate_score(score):
+        sign = '' if score > 0 else '-'
+        return f"{sign}Mate in {mate_in_moves(score)}"
+    return f"{score/100:+.2f}"
+
+
 def find_best_move(board: Board, depth: int = 3) -> Optional[Move]:
     """
-    Find the best move for the side to move.
+    Find the best move for the side to move and print a one-line summary.
 
     Args:
         board: Current position.
         depth: Search depth in plies (half-moves). Higher = stronger but slower.
-               Depth 3 ≈ instant, depth 4 ≈ 1-5 s, depth 5 ≈ 10-60 s.
 
     Returns:
-        The best Move found, or None if there are no legal moves.
+        The best Move found, or None only if there are no legal moves.
     """
-    global nodes
-    nodes       = 0
-    start       = time.time()
-    maximising  = board.turn == 'w'
-    score, move = _alpha_beta(board, depth, -INF, INF, maximising)
-    elapsed     = time.time() - start
+    start   = time.time()
+    result  = search_position(board, depth)
+    elapsed = time.time() - start
 
     color = 'White' if board.turn == 'w' else 'Black'
-    if abs(score) > INF / 2:
-        score_str = 'Mate' if score > 0 else '-Mate'
-    else:
-        score_str = f"{score/100:+.2f}"
+    print(f"  ┌ Engine ({color}): {result.move.to_algebraic() if result.move else '—'}"
+          f"  score={format_score(result.score)}  depth={depth}  time={elapsed:.2f}s")
 
-    print(f"  ┌ Engine ({color}): {move.to_algebraic() if move else '—'}"
-          f"  score={score_str}  depth={depth}  time={elapsed:.2f}s")
-
-    return move
+    return result.move
