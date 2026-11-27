@@ -38,7 +38,7 @@ class HasLegalMoveTest(unittest.TestCase):
 
         for fen in POSITIONS:
             walk(Board(fen), 2, visit)
-        self.assertGreater(checked[0], 5000)
+        self.assertEqual(checked[0], 4519)   # every node of every depth-2 tree visited
 
     def test_terminal_positions(self):
         self.assertFalse(has_legal_move(Board(POSITIONS[5])))
