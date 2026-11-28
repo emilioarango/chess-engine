@@ -189,8 +189,14 @@ KING_OPEN_FILE_MG   = -15       # king-side file with no own pawn
 # ── Feature switches ──────────────────────────────────────────────────────────
 # For ablation tests (does the engine play better without a feature?).
 # A disabled feature is skipped entirely, so its speed cost goes too.
-USE_MOBILITY    = True
-USE_KING_SAFETY = True
+#
+# Both are OFF by default. In 60-game matches (0.2 s/move) the engine with
+# each feature scored 0.483 (king safety) and 0.458 (mobility) against the
+# same engine without it: no measurable benefit, while together they cost
+# about 20% of search speed. The code is kept so they can be re-tested,
+# e.g. after tuning their weights. See CHANGELOG.md.
+USE_MOBILITY    = False
+USE_KING_SAFETY = False
 
 # Game phase: how much each piece counts towards "still a middlegame".
 PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}

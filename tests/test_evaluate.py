@@ -229,40 +229,54 @@ class PieceTermsTest(unittest.TestCase):
         self.assertGreater(advanced, open_g)
         # Middlegame only: with no pieces left (phase 0) the score is pure
         # endgame, so king safety must not change it.
+        # (The feature is switched on here, as it is off by default.)
         import evaluate as ev
-        saved = (ev.KING_SHIELD_NEAR_MG, ev.KING_SHIELD_FAR_MG, ev.KING_OPEN_FILE_MG)
+        saved = (ev.KING_SHIELD_NEAR_MG, ev.KING_SHIELD_FAR_MG, ev.KING_OPEN_FILE_MG,
+                 ev.USE_KING_SAFETY)
         fen = "6k1/5ppp/8/8/8/8/5P1P/6K1 w - - 0 1"
-        with_ks = evaluate(Board(fen))
         try:
+            ev.USE_KING_SAFETY = True
+            with_ks = evaluate(Board(fen))
             ev.KING_SHIELD_NEAR_MG = ev.KING_SHIELD_FAR_MG = ev.KING_OPEN_FILE_MG = 0
             self.assertEqual(evaluate(Board(fen)), with_ks)
         finally:
-            ev.KING_SHIELD_NEAR_MG, ev.KING_SHIELD_FAR_MG, ev.KING_OPEN_FILE_MG = saved
+            (ev.KING_SHIELD_NEAR_MG, ev.KING_SHIELD_FAR_MG, ev.KING_OPEN_FILE_MG,
+             ev.USE_KING_SAFETY) = saved
 
 
     def test_feature_switches_remove_terms(self):
+        """Switching a feature off equals switching it on with zero weights."""
         import evaluate as ev
-        fen = "r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 1"
+        # Asymmetric on purpose (White's g-pawn is gone), so that king safety
+        # and mobility do not cancel out between the two sides.
+        fen = "r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2P1P/R1BQ1RK1 w - - 0 1"
         for switch, weights in (("USE_MOBILITY", ("MOBILITY",)),
                                 ("USE_KING_SAFETY", ("KING_SHIELD_NEAR_MG", "KING_SHIELD_FAR_MG",
                                                      "KING_OPEN_FILE_MG"))):
             with self.subTest(switch=switch):
-                setattr(ev, switch, False)
-                try:
-                    off = evaluate(Board(fen))
-                finally:
-                    setattr(ev, switch, True)
+                original = getattr(ev, switch)
                 saved = {w: getattr(ev, w) for w in weights}
                 try:
+                    setattr(ev, switch, False)
+                    off = evaluate(Board(fen))
+                    setattr(ev, switch, True)
+                    on = evaluate(Board(fen))
                     for w in weights:
                         setattr(ev, w, {k: (0, 0, t) for k, (_, _, t) in saved[w].items()}
                                 if w == "MOBILITY" else 0)
                     zeroed = evaluate(Board(fen))
                 finally:
+                    setattr(ev, switch, original)
                     for w, v in saved.items():
                         setattr(ev, w, v)
                 self.assertEqual(off, zeroed)
+                self.assertNotEqual(on, off)        # the feature does something
 
+    def test_disabled_by_default(self):
+        # Decided after the Phase 4 ablation matches (see CHANGELOG.md).
+        import evaluate as ev
+        self.assertFalse(ev.USE_MOBILITY)
+        self.assertFalse(ev.USE_KING_SAFETY)
 
 if __name__ == "__main__":
     unittest.main()
