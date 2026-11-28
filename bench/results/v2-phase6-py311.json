@@ -1,0 +1,109 @@
+{
+  "engine": "v2",
+  "depth": 4,
+  "repeat": 3,
+  "commit": "6fb2d3b",
+  "date": "2026-11-28T02:20:31+0000",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cores": 4,
+    "os": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "python": "3.11.18",
+    "implementation": "CPython"
+  },
+  "positions": [
+    {
+      "name": "startpos",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "move": "b1c3",
+      "nodes": 2008,
+      "qnodes": 231,
+      "total_nodes": 2239,
+      "time_s": 0.1311,
+      "nps": 17082,
+      "internal_counter": true
+    },
+    {
+      "name": "kiwipete",
+      "fen": "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+      "move": "e2a6",
+      "nodes": 7929,
+      "qnodes": 112819,
+      "total_nodes": 120748,
+      "time_s": 5.9465,
+      "nps": 20305,
+      "internal_counter": true
+    },
+    {
+      "name": "position3",
+      "fen": "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+      "move": "b4f4",
+      "nodes": 884,
+      "qnodes": 962,
+      "total_nodes": 1846,
+      "time_s": 0.0817,
+      "nps": 22582,
+      "internal_counter": true
+    },
+    {
+      "name": "position4",
+      "fen": "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+      "move": "c4c5",
+      "nodes": 2506,
+      "qnodes": 17369,
+      "total_nodes": 19875,
+      "time_s": 0.9682,
+      "nps": 20528,
+      "internal_counter": true
+    },
+    {
+      "name": "position5",
+      "fen": "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+      "move": "d7c8q",
+      "nodes": 5030,
+      "qnodes": 5609,
+      "total_nodes": 10639,
+      "time_s": 0.6174,
+      "nps": 17232,
+      "internal_counter": true
+    },
+    {
+      "name": "sicilian",
+      "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "move": "b1c3",
+      "nodes": 4674,
+      "qnodes": 4289,
+      "total_nodes": 8963,
+      "time_s": 0.5376,
+      "nps": 16673,
+      "internal_counter": true
+    },
+    {
+      "name": "qgd",
+      "fen": "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4",
+      "move": "c4d5",
+      "nodes": 6701,
+      "qnodes": 9908,
+      "total_nodes": 16609,
+      "time_s": 1.015,
+      "nps": 16363,
+      "internal_counter": true
+    },
+    {
+      "name": "backrank",
+      "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+      "move": "d1d8",
+      "nodes": 1087,
+      "qnodes": 59,
+      "total_nodes": 1146,
+      "time_s": 0.0396,
+      "nps": 28945,
+      "internal_counter": true
+    }
+  ],
+  "total": {
+    "nodes": 182065,
+    "time_s": 9.337,
+    "nps": 19499
+  }
+}

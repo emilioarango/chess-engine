@@ -183,7 +183,23 @@ python3 -B bench.py --engine v1 --depth 4           # frozen original
 python3 -B tools/overshoot.py                       # time-limit overshoot
 ```
 
-<!-- BENCH -->
+Results on the test VM (Intel Xeon @ 2.30 GHz, 4 cores; best of 3):
+
+| Python | Depth-4 bench (8 positions) | Positions/s |
+|---|---|---|
+| 3.11 | 9.34 s | 19,499 |
+| 3.12 | 9.36 s | 19,453 |
+| 3.13 | 9.55 s | 19,058 |
+
+The original v1 took 13.7–16.3 s for the same depth, but the numbers are
+not comparable: v2's depth 4 includes quiescence search, a much deeper and
+more accurate search. 182,065 of the positions counted are full-width
+nodes plus quiescence nodes. Per-position results are written to
+`bench/results/*.json` with `--json`.
+
+Time limits (`tools/overshoot.py`, 0.1/0.5/1.0 s on all 8 positions): worst
+overshoot 3.1 ms. Through UCI, end-to-end (`go movetime` to `bestmove`):
+1–7 ms.
 
 ## Strength: measured match results
 
@@ -195,7 +211,29 @@ Each opening is played from both colours at equal time per move and
 refereed by `rules.py`. The report gives wins, draws, losses, errors,
 adjudications and an Elo difference with a 95% Wilson confidence interval.
 
-<!-- MATCH -->
+Results on the test VM (all recorded in `matches/*.json`):
+
+| Match | Games | Time/move | Result (first engine) | Score (95% CI) | Elo diff. (95% CI) |
+|---|---|---|---|---|---|
+| **v2 (final) vs v1 (original)** | 60 | 0.3 s | **+59 =1 −0** | 0.992 (0.925–0.999) | **+830 (+437 to +1224)** |
+| v2 end of Phase 3 vs v1 (preliminary) | 20 | 0.3 s | +20 =0 −0 | 1.000 (0.839–1.000) | ≥ +287 |
+| v2 Phase 4 eval vs Phase 3 eval | 20 | 0.2 s | +13 =3 −4 | 0.725 (0.506–0.872) | +168 (+4 to +333) |
+| Phase 4 with vs without mobility | 60 | 0.2 s | +24 =7 −29 | 0.458 (0.339–0.583) | −29 (−116 to +58) |
+| Phase 4 with vs without king safety | 60 | 0.2 s | +23 =12 −25 | 0.483 (0.362–0.607) | −12 (−99 to +75) |
+
+How fair is v2 vs v1? v1 has only a fixed-depth search that cannot be
+interrupted, so its adapter (`tools/engine_adapter.py`) deepens it from
+outside and starts a new depth only if it should finish in time. As a
+result v1 averaged 0.27 s per move against v2's 0.31 s. Its known bug
+(returning no move when every move loses to mate) was covered by playing
+its first legal move, which happened 74 times, always in lost positions.
+v1 itself was not modified.
+
+To reproduce a row, for example the ablation:
+
+```bash
+python3 -B tools/match.py --engines "v2|evaluate.USE_MOBILITY=True" v2 --movetime 0.2
+```
 
 These are **relative** results between versions of this engine on one
 machine. They are not an absolute rating: that would need games against
@@ -205,6 +243,12 @@ table was not based on any measurement and has been removed.
 ## Known limits
 - **Speed:** pure Python searches about 20,000 positions per second, a few
   plies deep in typical middlegames.
+- **Very short time limits in very tactical positions:** in positions full
+  of hanging pieces (e.g. the Kiwipete perft position) even depth 1 takes
+  200–250 ms, nearly all in quiescence search. Below that time the engine
+  plays its fallback move (the first move in capture order). Pruning
+  hopeless captures in quiescence (delta pruning or static exchange
+  evaluation) is the usual fix.
 - **Quiescence** skips stalemate detection after the first capture and
   ignores quiet under-promotions.
 - **The transposition table** can still reuse a score that depended on a

@@ -98,4 +98,11 @@ no measurable benefit.
 - Tactical suite of 17 positions with solutions from independent
   brute-force solvers. v2 and v1 both solve all 17 at the minimum depth,
   so it is a correctness check, not a strength measure.
-- Final match and benchmark results: see the README.
+- **Final match, v2 vs v1, 60 games at 0.3 s: +59 =1 −0** (score 0.992,
+  Elo 95% CI +437 to +1224). v1 averaged 0.27 s per move against v2's
+  0.31 s (it cannot be interrupted, so its adapter stops early).
+- Final depth-4 bench: 9.34–9.55 s on Python 3.11–3.13, about 19,000
+  positions per second. Worst time-limit overshoot: 3.1 ms.
+- **Known weakness found:** in very tactical positions depth 1 alone takes
+  200–250 ms (quiescence explosion), so at very short time limits the
+  engine falls back to its capture-ordered first move.
