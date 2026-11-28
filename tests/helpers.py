@@ -88,6 +88,66 @@ def mate_in(board: Board, max_n: int = 3):
     return None
 
 
+MATERIAL = {'P': 100, 'N': 300, 'B': 300, 'R': 500, 'Q': 900, 'K': 0}
+SOLVER_MATE = 100_000
+
+
+def material_balance(board: Board) -> int:
+    """Plain material count, White's view (independent of evaluate.py)."""
+    total = 0
+    for row in board.squares:
+        for p in row:
+            if p != '.':
+                total += MATERIAL[p.upper()] if p.isupper() else -MATERIAL[p.upper()]
+    return total
+
+
+def material_minimax(board: Board, depth: int) -> int:
+    """Full-width minimax on material only: no evaluation terms, no pruning,
+    no ordering, so it shares nothing with the engine's search. Checkmate
+    scores +/-SOLVER_MATE (sooner is better), stalemate 0. White's view."""
+    moves = get_legal_moves(board)
+    if not moves:
+        if is_in_check(board, board.turn):
+            score = SOLVER_MATE + depth           # more depth left = sooner mate
+            return -score if board.turn == 'w' else score
+        return 0
+    if depth == 0:
+        return material_balance(board)
+    best = None
+    for move in moves:
+        board.make_move(move)
+        value = material_minimax(board, depth - 1)
+        board.undo_move()
+        if best is None or (value > best if board.turn == 'w' else value < best):
+            best = value
+    return best
+
+
+def material_solutions(board: Board, depth: int):
+    """(best value, set of first moves reaching it) under material_minimax."""
+    results = {}
+    for move in get_legal_moves(board):
+        board.make_move(move)
+        results[move.to_algebraic()] = material_minimax(board, depth - 1)
+        board.undo_move()
+    best = max(results.values()) if board.turn == 'w' else min(results.values())
+    return best, {m for m, v in results.items() if v == best}
+
+
+def mate_solutions(board: Board, n: int):
+    """Set of first moves that force checkmate within n moves."""
+    found = set()
+    for move in get_legal_moves(board):
+        board.make_move(move)
+        try:
+            if _defender_is_lost(board, n):
+                found.add(move.to_algebraic())
+        finally:
+            board.undo_move()
+    return found
+
+
 def snapshot(board: Board):
     """Every piece of board state that make/undo must preserve."""
     return (
