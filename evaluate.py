@@ -175,6 +175,17 @@ MOBILITY = {'N': (4, 4,            4),
             'R': (2, 4,            7),
             'Q': (1, 2,           14)}
 
+# ── King safety (middlegame only) ─────────────────────────────────────────────
+# With queens and rooks on the board a king needs cover. Counted on the
+# king's file and the two next to it:
+#   shield: own pawns one rank in front (or two ranks, worth less)
+#   open files: no own pawn on that file gives heavy pieces a way in
+# Endgame weight is zero: with little material left the king should be
+# active, which KING_EG_TABLE already rewards.
+KING_SHIELD_NEAR_MG = 12        # own pawn directly in front (rank +1)
+KING_SHIELD_FAR_MG  = 6         # own pawn two ranks in front (rank +2)
+KING_OPEN_FILE_MG   = -15       # king-side file with no own pawn
+
 # Game phase: how much each piece counts towards "still a middlegame".
 PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}
 MAX_PHASE = 24          # start position: 4 knights + 4 bishops + 4*2 rooks + 2*4 queens
@@ -287,6 +298,22 @@ def _mobility(squares, pieces):
     return mg, eg
 
 
+def _king_safety(squares, king_sq: dict) -> int:
+    """Middlegame king-safety score, White's view."""
+    score = 0
+    for color, pawn, step, sign in (('w', 'P', -1, 1), ('b', 'p', 1, -1)):
+        kr, kc = king_sq[color]
+        for c in range(max(kc - 1, 0), min(kc + 1, 7) + 1):
+            near, far = kr + step, kr + 2 * step
+            if 0 <= near < 8 and squares[near][c] == pawn:
+                score += sign * KING_SHIELD_NEAR_MG
+            elif 0 <= far < 8 and squares[far][c] == pawn:
+                score += sign * KING_SHIELD_FAR_MG
+            if not any(squares[r][c] == pawn for r in range(8)):
+                score += sign * KING_OPEN_FILE_MG
+    return score
+
+
 def evaluate(board: Board) -> int:
     """
     Static evaluation of the position.
@@ -346,6 +373,8 @@ def evaluate(board: Board) -> int:
                     else:
                         mg += sign * ROOK_SEMI_OPEN_FILE_MG
                         eg += sign * ROOK_SEMI_OPEN_FILE_EG
+
+    mg += _king_safety(board.squares, board.king_sq)
 
     mmg, meg = _mobility(board.squares, mobile)
     mg += mmg

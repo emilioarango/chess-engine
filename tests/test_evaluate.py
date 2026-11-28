@@ -214,5 +214,31 @@ class PieceTermsTest(unittest.TestCase):
                          tuple(-x for x in _mobility(board, [("R", 7, 0)])))
 
 
+    def test_king_safety(self):
+        from evaluate import _king_safety
+        def ks(fen):
+            b = Board(fen)
+            return _king_safety(b.squares, b.king_sq)
+        # Same Black setup; White's castled king with an intact shield beats
+        # one whose shield pawns have advanced, which beats an open g-file.
+        intact = ks("6k1/5ppp/8/8/8/8/5PPP/6K1 w - - 0 1")
+        advanced = ks("6k1/5ppp/8/8/8/5PPP/8/6K1 w - - 0 1")
+        open_g = ks("6k1/5ppp/8/8/8/8/5P1P/6K1 w - - 0 1")
+        self.assertEqual(intact, 0)                       # symmetric
+        self.assertGreater(intact, advanced)
+        self.assertGreater(advanced, open_g)
+        # Middlegame only: with no pieces left (phase 0) the score is pure
+        # endgame, so king safety must not change it.
+        import evaluate as ev
+        saved = (ev.KING_SHIELD_NEAR_MG, ev.KING_SHIELD_FAR_MG, ev.KING_OPEN_FILE_MG)
+        fen = "6k1/5ppp/8/8/8/8/5P1P/6K1 w - - 0 1"
+        with_ks = evaluate(Board(fen))
+        try:
+            ev.KING_SHIELD_NEAR_MG = ev.KING_SHIELD_FAR_MG = ev.KING_OPEN_FILE_MG = 0
+            self.assertEqual(evaluate(Board(fen)), with_ks)
+        finally:
+            ev.KING_SHIELD_NEAR_MG, ev.KING_SHIELD_FAR_MG, ev.KING_OPEN_FILE_MG = saved
+
+
 if __name__ == "__main__":
     unittest.main()
