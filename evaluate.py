@@ -186,6 +186,12 @@ KING_SHIELD_NEAR_MG = 12        # own pawn directly in front (rank +1)
 KING_SHIELD_FAR_MG  = 6         # own pawn two ranks in front (rank +2)
 KING_OPEN_FILE_MG   = -15       # king-side file with no own pawn
 
+# ── Feature switches ──────────────────────────────────────────────────────────
+# For ablation tests (does the engine play better without a feature?).
+# A disabled feature is skipped entirely, so its speed cost goes too.
+USE_MOBILITY    = True
+USE_KING_SAFETY = True
+
 # Game phase: how much each piece counts towards "still a middlegame".
 PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}
 MAX_PHASE = 24          # start position: 4 knights + 4 bishops + 4*2 rooks + 2*4 queens
@@ -374,11 +380,13 @@ def evaluate(board: Board) -> int:
                         mg += sign * ROOK_SEMI_OPEN_FILE_MG
                         eg += sign * ROOK_SEMI_OPEN_FILE_EG
 
-    mg += _king_safety(board.squares, board.king_sq)
+    if USE_KING_SAFETY:
+        mg += _king_safety(board.squares, board.king_sq)
 
-    mmg, meg = _mobility(board.squares, mobile)
-    mg += mmg
-    eg += meg
+    if USE_MOBILITY:
+        mmg, meg = _mobility(board.squares, mobile)
+        mg += mmg
+        eg += meg
 
     if white_bishops >= 2:
         mg += BISHOP_PAIR_MG

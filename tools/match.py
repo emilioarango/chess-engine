@@ -44,7 +44,17 @@ ENGINES = {
 def resolve_engine(spec):
     """'v2' (working tree), 'v1' (frozen original) or 'rev:<commit>': any
     committed v2 version, extracted with git archive into a temporary
-    directory so it can be played against the working tree."""
+    directory so it can be played against the working tree.
+
+    Any of these may be followed by '|module.NAME=value' overrides, e.g.
+    'rev:abc123|evaluate.USE_MOBILITY=False', for ablation tests. Returns
+    (kind, directory, overrides)."""
+    base, *overrides = spec.split("|")
+    kind, directory = _resolve_base(base)
+    return kind, directory, overrides
+
+
+def _resolve_base(spec):
     if spec in ENGINES:
         return ENGINES[spec]
     if spec.startswith("rev:"):
@@ -69,15 +79,40 @@ OPENINGS = [
     ("London",        "d2d4 d7d5 c1f4 g8f6 e2e3 c7c5"),
     ("Ruy Lopez",     "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6"),
     ("Scandinavian",  "e2e4 d7d5 e4d5 d8d5 b1c3 d5a5"),
+    # Added in Phase 4 for longer matches; the first ten are unchanged, so
+    # earlier results are reproduced with --openings 10.
+    ("Petroff",       "e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4"),
+    ("Scotch",        "e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4"),
+    ("Vienna",        "e2e4 e7e5 b1c3 g8f6 f2f4 d7d5"),
+    ("Pirc",          "e2e4 d7d6 d2d4 g8f6 b1c3 g7g6"),
+    ("Alekhine",      "e2e4 g8f6 e4e5 f6d5 d2d4 d7d6"),
+    ("Sicilian Alapin", "e2e4 c7c5 c2c3 g8f6 e4e5 f6d5"),
+    ("Najdorf",       "e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6"),
+    ("French Tarrasch", "e2e4 e7e6 d2d4 d7d5 b1d2 c7c5"),
+    ("Caro Advance",  "e2e4 c7c6 d2d4 d7d5 e4e5 c8f5"),
+    ("Slav",          "d2d4 d7d5 c2c4 c7c6 g1f3 g8f6"),
+    ("QGA",           "d2d4 d7d5 c2c4 d5c4 g1f3 g8f6 e2e3 e7e6"),
+    ("Nimzo-Indian",  "d2d4 g8f6 c2c4 e7e6 b1c3 f8b4"),
+    ("Queen's Indian", "d2d4 g8f6 c2c4 e7e6 g1f3 b7b6"),
+    ("Grunfeld",      "d2d4 g8f6 c2c4 g7g6 b1c3 d7d5"),
+    ("Dutch",         "d2d4 f7f5 g2g3 g8f6 f1g2 e7e6"),
+    ("Benoni",        "d2d4 g8f6 c2c4 c7c5 d4d5 e7e6"),
+    ("Catalan",       "d2d4 g8f6 c2c4 e7e6 g2g3 d7d5 f1g2"),
+    ("Reti",          "g1f3 d7d5 c2c4 e7e6 g2g3 g8f6"),
+    ("English Sym",   "c2c4 c7c5 b1c3 b8c6 g2g3 g7g6"),
+    ("Bird",          "f2f4 d7d5 g1f3 g8f6 e2e3 g7g6"),
 ]
 
 
 class Engine:
     def __init__(self, name):
-        kind, directory = resolve_engine(name)
+        kind, directory, overrides = resolve_engine(name)
         self.name = name
+        command = [sys.executable, "-B", ADAPTER, "--kind", kind, "--dir", directory]
+        for override in overrides:
+            command += ["--set", override]
         self.proc = subprocess.Popen(
-            [sys.executable, "-B", ADAPTER, "--kind", kind, "--dir", directory],
+            command,
             cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1)
         self.fallbacks = 0
@@ -175,7 +210,8 @@ def summarise(results, first):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--engines", nargs=2, default=["v2", "v1"], metavar="ENGINE",
-                    help="v2 (working tree), v1 (original) or rev:<commit>")
+                    help="v2 (working tree), v1 (original) or rev:<commit>, optionally "
+                         "followed by |module.NAME=value overrides")
     ap.add_argument("--movetime", type=float, default=0.3, help="seconds per move")
     ap.add_argument("--openings", type=int, default=len(OPENINGS),
                     help="use the first N openings (each played with both colours)")

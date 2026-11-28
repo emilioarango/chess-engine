@@ -26,7 +26,9 @@ Engine kinds
 """
 
 import argparse
+import ast
 import contextlib
+import importlib
 import os
 import sys
 import time
@@ -95,11 +97,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--kind", choices=["v1", "v2"], required=True)
     ap.add_argument("--dir", required=True, help="directory holding the engine modules")
+    ap.add_argument("--set", action="append", default=[], metavar="MODULE.NAME=VALUE",
+                    help="override a module constant after import, e.g. "
+                         "evaluate.USE_MOBILITY=False (for ablation tests)")
     args = ap.parse_args()
 
     # Engines print their own summaries; keep them off the protocol stream.
     with contextlib.redirect_stdout(sys.stderr):
         board_mod, moves_mod, search_mod = load_engine(args.kind, args.dir)
+        for override in args.set:
+            target, value = override.split("=", 1)
+            module_name, attr = target.rsplit(".", 1)
+            module = importlib.import_module(module_name)
+            if not hasattr(module, attr):
+                raise SystemExit("no such setting: %s" % target)
+            setattr(module, attr, ast.literal_eval(value))
 
     board = board_mod.Board()
     for raw in sys.stdin:

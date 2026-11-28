@@ -240,5 +240,29 @@ class PieceTermsTest(unittest.TestCase):
             ev.KING_SHIELD_NEAR_MG, ev.KING_SHIELD_FAR_MG, ev.KING_OPEN_FILE_MG = saved
 
 
+    def test_feature_switches_remove_terms(self):
+        import evaluate as ev
+        fen = "r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 1"
+        for switch, weights in (("USE_MOBILITY", ("MOBILITY",)),
+                                ("USE_KING_SAFETY", ("KING_SHIELD_NEAR_MG", "KING_SHIELD_FAR_MG",
+                                                     "KING_OPEN_FILE_MG"))):
+            with self.subTest(switch=switch):
+                setattr(ev, switch, False)
+                try:
+                    off = evaluate(Board(fen))
+                finally:
+                    setattr(ev, switch, True)
+                saved = {w: getattr(ev, w) for w in weights}
+                try:
+                    for w in weights:
+                        setattr(ev, w, {k: (0, 0, t) for k, (_, _, t) in saved[w].items()}
+                                if w == "MOBILITY" else 0)
+                    zeroed = evaluate(Board(fen))
+                finally:
+                    for w, v in saved.items():
+                        setattr(ev, w, v)
+                self.assertEqual(off, zeroed)
+
+
 if __name__ == "__main__":
     unittest.main()
