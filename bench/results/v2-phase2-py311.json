@@ -1,0 +1,93 @@
+{
+  "engine": "v2",
+  "depth": 4,
+  "repeat": 3,
+  "commit": "2182612",
+  "date": "2026-11-27T21:42:38+0000",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+    "cores": 4,
+    "os": "Linux-6.18.44-fc-v880-x86_64-with-glibc2.39",
+    "python": "3.11.18",
+    "implementation": "CPython"
+  },
+  "positions": [
+    {
+      "name": "startpos",
+      "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+      "move": "b1c3",
+      "nodes": 6356,
+      "time_s": 0.2335,
+      "nps": 27219,
+      "internal_counter": true
+    },
+    {
+      "name": "kiwipete",
+      "fen": "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+      "move": "e2a6",
+      "nodes": 6908,
+      "time_s": 0.5442,
+      "nps": 12693,
+      "internal_counter": true
+    },
+    {
+      "name": "position3",
+      "fen": "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+      "move": "b4f4",
+      "nodes": 2206,
+      "time_s": 0.0773,
+      "nps": 28539,
+      "internal_counter": true
+    },
+    {
+      "name": "position4",
+      "fen": "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+      "move": "g1h1",
+      "nodes": 8383,
+      "time_s": 0.3348,
+      "nps": 25040,
+      "internal_counter": true
+    },
+    {
+      "name": "position5",
+      "fen": "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+      "move": "d7c8q",
+      "nodes": 3972,
+      "time_s": 0.2604,
+      "nps": 15254,
+      "internal_counter": true
+    },
+    {
+      "name": "sicilian",
+      "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+      "move": "f1b5",
+      "nodes": 19019,
+      "time_s": 0.8039,
+      "nps": 23659,
+      "internal_counter": true
+    },
+    {
+      "name": "qgd",
+      "fen": "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4",
+      "move": "c4d5",
+      "nodes": 3681,
+      "time_s": 0.2065,
+      "nps": 17825,
+      "internal_counter": true
+    },
+    {
+      "name": "backrank",
+      "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+      "move": "d1d8",
+      "nodes": 4719,
+      "time_s": 0.1261,
+      "nps": 37414,
+      "internal_counter": true
+    }
+  ],
+  "total": {
+    "nodes": 55244,
+    "time_s": 2.587,
+    "nps": 21356
+  }
+}

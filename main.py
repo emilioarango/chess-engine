@@ -5,7 +5,9 @@ Usage:
     python main.py              # You play as White vs engine
     python main.py --black      # You play as Black vs engine
     python main.py --auto       # Engine vs Engine (watch it play itself)
-    python main.py --depth 4    # Set search depth (default 3)
+    python main.py --depth 4    # Set search depth, 1-10 (default 3)
+    python main.py --movetime 2 # Think for up to 2 seconds per move
+    python main.py --fen "..."  # Start from a FEN position
 
 Controls during the game:
     e2e4          Move from e2 to e4
@@ -16,54 +18,126 @@ Controls during the game:
     quit / exit   Quit
 """
 
+import argparse
 import sys
-from board import Board, Move
-from moves import get_legal_moves, is_checkmate, is_stalemate, is_in_check
+from board import Board, FenError, Move
+from moves import get_legal_moves, is_in_check
+from rules import game_result
 from search import find_best_move
 
 
-def parse_args():
-    args = sys.argv[1:]
-    human_color = 'w'
-    auto        = False
-    depth       = 3
-
-    if '--black'  in args: human_color = 'b'
-    if '--auto'   in args: auto = True
-    if '--depth'  in args:
-        idx = args.index('--depth')
-        depth = int(args[idx + 1])
-
-    return human_color, auto, depth
+MIN_DEPTH, MAX_DEPTH = 1, 10
 
 
-def print_header(human_color, auto, depth):
+def _depth(text):
+    """argparse type for --depth: an integer from MIN_DEPTH to MAX_DEPTH."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a whole number, got {text!r}")
+    if not MIN_DEPTH <= value <= MAX_DEPTH:
+        # Each extra ply multiplies the work several times over; in pure
+        # Python anything past ~6 takes minutes per move, past 10 is hopeless.
+        raise argparse.ArgumentTypeError(
+            f"must be between {MIN_DEPTH} and {MAX_DEPTH}, got {value}")
+    return value
+
+
+MAX_MOVETIME = 3600.0
+
+
+def _movetime(text):
+    """argparse type for --movetime: seconds per move, > 0."""
+    try:
+        value = float(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"must be a number of seconds, got {text!r}")
+    if not 0 < value <= MAX_MOVETIME:     # also rejects nan and inf
+        raise argparse.ArgumentTypeError(
+            f"must be more than 0 and at most {MAX_MOVETIME:g} seconds, got {text}")
+    return value
+
+
+def _fen(text):
+    """argparse type for --fen: a validated Board."""
+    try:
+        return Board(text)
+    except FenError as e:
+        raise argparse.ArgumentTypeError(f"invalid FEN: {e}")
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Play chess against the engine in the terminal.")
+    parser.add_argument('--black', action='store_true',
+                        help="play as Black (default: White)")
+    parser.add_argument('--auto', action='store_true',
+                        help="engine vs engine; watch it play itself")
+    parser.add_argument('--depth', type=_depth, metavar='N',
+                        help=f"search depth in plies, {MIN_DEPTH}-{MAX_DEPTH} (default 3; "
+                             "with --movetime it is a maximum)")
+    parser.add_argument('--movetime', type=_movetime, metavar='SECONDS',
+                        help="time limit per engine move, e.g. 2 or 0.5")
+    parser.add_argument('--fen', type=_fen, metavar='FEN',
+                        help="start from this position instead of the initial one")
+    args = parser.parse_args(argv)
+    if args.black and args.auto:
+        parser.error("--black and --auto cannot be combined (in --auto the engine plays both sides)")
+    board = args.fen if args.fen is not None else Board()
+    depth = args.depth
+    if depth is None and args.movetime is None:
+        depth = 3
+    return ('b' if args.black else 'w'), args.auto, (depth, args.movetime), board
+
+
+def describe_limits(limits):
+    depth, movetime = limits
+    parts = []
+    if depth is not None:
+        parts.append(f"depth {depth}")
+    if movetime is not None:
+        parts.append(f"{movetime:g} s/move")
+    return ", ".join(parts)
+
+
+def print_header(human_color, auto, limits):
+    depth = describe_limits(limits)
     print()
     print("  ♟  Chess Engine — Python from Scratch")
     print("  " + "─" * 38)
     if auto:
-        print(f"  Mode:  Engine vs Engine  (depth {depth})")
+        print(f"  Mode:  Engine vs Engine  ({depth})")
     else:
         side = 'White' if human_color == 'w' else 'Black'
-        print(f"  Mode:  You ({side}) vs Engine  (depth {depth})")
+        print(f"  Mode:  You ({side}) vs Engine  ({depth})")
         print("  Moves: e2e4  ·  g1f3  ·  e7e8q")
         print("  Commands: undo · resign · fen · quit")
     print("  " + "─" * 38)
 
 
+DRAW_MESSAGES = {
+    'stalemate':             "Stalemate — it's a draw!",
+    'fifty-move rule':       "Draw by the fifty-move rule.",
+    'threefold repetition':  "Draw by threefold repetition.",
+    'insufficient material': "Draw: neither side has enough material to mate.",
+}
+
+
 def game_over_message(board):
-    """Check and print game-over conditions. Returns True if the game is over."""
-    if is_checkmate(board):
-        winner = 'Black' if board.turn == 'w' else 'White'
-        print(f"\n  ♛  Checkmate!  {winner} wins!\n")
-        return True
-    if is_stalemate(board):
-        print("\n  ½  Stalemate — it's a draw!\n")
-        return True
-    if board.halfmove_clock >= 100:
-        print("\n  ½  Draw by the fifty-move rule.\n")
-        return True
-    return False
+    """Check and print game-over conditions. Returns True if the game is over.
+
+    Uses rules.game_result, the same rules the search uses. Fifty-move and
+    threefold draws end the game automatically (there is nobody to claim them).
+    """
+    result = game_result(board)
+    if result is None:
+        return False
+    if result.reason == 'checkmate':
+        winner = 'White' if result.score == '1-0' else 'Black'
+        print(f"\n  ♛  Checkmate!  {winner} wins!  ({result.score})\n")
+    else:
+        print(f"\n  ½  {DRAW_MESSAGES[result.reason]}  ({result.score})\n")
+    return True
 
 
 def human_turn(board) -> bool:
@@ -126,10 +200,10 @@ def human_turn(board) -> bool:
 
 
 def play():
-    human_color, auto, depth = parse_args()
-    board = Board()
+    human_color, auto, limits, board = parse_args()
+    depth, movetime = limits
 
-    print_header(human_color, auto, depth)
+    print_header(human_color, auto, limits)
     board.display(perspective=human_color if not auto else 'w')
 
     while True:
@@ -142,9 +216,14 @@ def play():
         if auto or board.turn != human_color:
             # Engine move
             print()
-            move = find_best_move(board, depth=depth)
+            move = find_best_move(board, depth=depth, movetime=movetime)
             if move is None:
-                break
+                # Cannot happen: game_over_message ended the game if no legal
+                # move existed. Fail loudly rather than stop silently (v1 did).
+                print("  ✗  Internal error: engine found no move in a live position.",
+                      file=sys.stderr)
+                print(f"     FEN: {board.to_fen()}", file=sys.stderr)
+                sys.exit(1)
             board.make_move(move)
             board.display(perspective=human_color if not auto else 'w')
         else:

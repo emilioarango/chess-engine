@@ -13,92 +13,122 @@ from board import Board, Move
 from typing import List, Tuple, Optional
 
 
+# ── Precomputed geometry ─────────────────────────────────────────────────────
+# Where each piece type could go from each square on an empty board, worked
+# out once at import. Lookups replace the bounds checks that used to run on
+# every step of every ray (in_bounds alone was ~10% of search time).
+#   KNIGHT_TARGETS[r][c]   squares a knight on (r, c) attacks
+#   KING_TARGETS[r][c]     squares a king on (r, c) attacks
+#   DIAGONAL_RAYS[r][c]    4 rays (lists of squares, nearest first)
+#   STRAIGHT_RAYS[r][c]    4 rays along the rank and file
+
+KNIGHT_STEPS   = ((-2,-1),(-2,1),(-1,-2),(-1,2),(1,-2),(1,2),(2,-1),(2,1))
+KING_STEPS     = ((-1,-1),(-1,0),(-1,1),(0,-1),(0,1),(1,-1),(1,0),(1,1))
+DIAGONAL_DIRS  = ((-1,-1),(-1,1),(1,-1),(1,1))
+STRAIGHT_DIRS  = ((-1,0),(1,0),(0,-1),(0,1))
+
+
+def _on_board(r, c):
+    return 0 <= r < 8 and 0 <= c < 8
+
+
+def _targets(steps):
+    return [[[(r + dr, c + dc) for dr, dc in steps if _on_board(r + dr, c + dc)]
+             for c in range(8)] for r in range(8)]
+
+
+def _rays(directions):
+    table = []
+    for r in range(8):
+        row = []
+        for c in range(8):
+            rays = []
+            for dr, dc in directions:
+                ray, nr, nc = [], r + dr, c + dc
+                while _on_board(nr, nc):
+                    ray.append((nr, nc))
+                    nr += dr; nc += dc
+                if ray:
+                    rays.append(ray)
+            row.append(rays)
+        table.append(row)
+    return table
+
+
+KNIGHT_TARGETS = _targets(KNIGHT_STEPS)
+KING_TARGETS   = _targets(KING_STEPS)
+DIAGONAL_RAYS  = _rays(DIAGONAL_DIRS)
+STRAIGHT_RAYS  = _rays(STRAIGHT_DIRS)
+
+
 # ── Attack detection (no recursion) ──────────────────────────────────────────
 
 def is_attacked(board: Board, sq: Tuple[int, int], by_color: str) -> bool:
     """
     Return True if `sq` is attacked by any piece of `by_color`.
-    Uses ray-casting and pattern matching — no move generation, no recursion.
+
+    Works backwards from the target square: a knight attacks sq exactly when
+    sq is a knight's jump away from it, a bishop when it sits first on a
+    diagonal ray from sq, and so on. No move generation, no recursion.
     """
     row, col = sq
-    opp = by_color
-
-    # Pawn attacks — a white pawn at (r+1, c±1) attacks (r, c)
-    if opp == 'w':
-        for dc in (-1, 1):
-            r, c = row + 1, col + dc
-            if board.in_bounds(r, c) and board.squares[r][c] == 'P':
-                return True
+    squares = board.squares
+    if by_color == 'w':
+        pawn, knight, bishop, rook, queen, king = 'P', 'N', 'B', 'R', 'Q', 'K'
+        pawn_row = row + 1          # a white pawn attacks diagonally upward
     else:
-        for dc in (-1, 1):
-            r, c = row - 1, col + dc
-            if board.in_bounds(r, c) and board.squares[r][c] == 'p':
-                return True
+        pawn, knight, bishop, rook, queen, king = 'p', 'n', 'b', 'r', 'q', 'k'
+        pawn_row = row - 1
 
-    # Knight attacks
-    knight = 'N' if opp == 'w' else 'n'
-    for dr, dc in ((-2,-1),(-2,1),(-1,-2),(-1,2),(1,-2),(1,2),(2,-1),(2,1)):
-        r, c = row + dr, col + dc
-        if board.in_bounds(r, c) and board.squares[r][c] == knight:
+    # Pawns
+    if 0 <= pawn_row < 8:
+        if col > 0 and squares[pawn_row][col - 1] == pawn:
+            return True
+        if col < 7 and squares[pawn_row][col + 1] == pawn:
             return True
 
-    # Bishop / Queen diagonals
-    bq = ('B','Q') if opp == 'w' else ('b','q')
-    for dr, dc in ((-1,-1),(-1,1),(1,-1),(1,1)):
-        r, c = row + dr, col + dc
-        while board.in_bounds(r, c):
-            p = board.squares[r][c]
-            if p != '.':
-                if p in bq: return True
-                break
-            r += dr; c += dc
+    # Knights
+    for r, c in KNIGHT_TARGETS[row][col]:
+        if squares[r][c] == knight:
+            return True
 
-    # Rook / Queen straights
-    rq = ('R','Q') if opp == 'w' else ('r','q')
-    for dr, dc in ((-1,0),(1,0),(0,-1),(0,1)):
-        r, c = row + dr, col + dc
-        while board.in_bounds(r, c):
-            p = board.squares[r][c]
+    # Bishops / queens: the first piece met along each diagonal ray decides.
+    for ray in DIAGONAL_RAYS[row][col]:
+        for r, c in ray:
+            p = squares[r][c]
             if p != '.':
-                if p in rq: return True
+                if p == bishop or p == queen:
+                    return True
                 break
-            r += dr; c += dc
 
-    # King attacks
-    king = 'K' if opp == 'w' else 'k'
-    for dr in (-1, 0, 1):
-        for dc in (-1, 0, 1):
-            if dr == dc == 0: continue
-            r, c = row + dr, col + dc
-            if board.in_bounds(r, c) and board.squares[r][c] == king:
-                return True
+    # Rooks / queens along ranks and files.
+    for ray in STRAIGHT_RAYS[row][col]:
+        for r, c in ray:
+            p = squares[r][c]
+            if p != '.':
+                if p == rook or p == queen:
+                    return True
+                break
+
+    # King
+    for r, c in KING_TARGETS[row][col]:
+        if squares[r][c] == king:
+            return True
 
     return False
 
 
 def is_in_check(board: Board, color: str) -> bool:
     """Return True if `color`'s king is currently in check."""
-    king = 'K' if color == 'w' else 'k'
-    for row in range(8):
-        for col in range(8):
-            if board.squares[row][col] == king:
-                return is_attacked(board, (row, col), board.opponent() if color == board.turn
-                                   else board.turn)
-    return True   # King missing — shouldn't happen in a valid game
+    attacker = 'b' if color == 'w' else 'w'
+    return is_attacked(board, board.king_sq[color], attacker)
 
 
 def _king_in_check(board: Board) -> bool:
     """Check if the side that just moved left their king in check."""
-    # After make_move, board.turn has already flipped to the opponent.
-    # We want to check the player who just moved, i.e. the current opponent.
-    color = board.opponent()
-    king = 'K' if color == 'w' else 'k'
-    attacker = board.turn              # the side now to move is the attacker
-    for row in range(8):
-        for col in range(8):
-            if board.squares[row][col] == king:
-                return is_attacked(board, (row, col), attacker)
-    return True
+    # After make_move, board.turn has already flipped to the opponent, so the
+    # player who just moved is board.opponent() and board.turn is the attacker.
+    return is_attacked(board, board.king_sq[board.opponent()], board.turn)
 
 
 # ── Legal move generation ─────────────────────────────────────────────────────
@@ -110,11 +140,57 @@ def get_legal_moves(board: Board) -> List[Move]:
     """
     legal = []
     for move in _pseudo_legal_moves(board):
-        board.make_move(move)
+        board.make_move(move, record_key=False)   # probe: undone at once
         if not _king_in_check(board):
             legal.append(move)
         board.undo_move()
     return legal
+
+
+def get_legal_captures(board: Board) -> List[Move]:
+    """
+    Legal captures (including en passant) and promotions to a queen.
+
+    These are the "noisy" moves quiescence search looks at. Quiet
+    under-promotions are left out: they almost never change the static
+    picture and would add three more moves per promoting pawn.
+    """
+    squares = board.squares
+    ep = board.en_passant
+    noisy = []
+    for move in _pseudo_legal_moves(board):
+        tr, tc = move.to_sq
+        is_capture = squares[tr][tc] != '.' or (
+            ep == (tr, tc) and squares[move.from_sq[0]][move.from_sq[1]] in 'Pp')
+        if move.promotion is not None and move.promotion != 'Q':
+            continue                     # under-promotions: see docstring
+        if is_capture or move.promotion == 'Q':
+            noisy.append(move)
+    legal = []
+    for move in noisy:
+        board.make_move(move, record_key=False)   # probe: undone at once
+        if not _king_in_check(board):
+            legal.append(move)
+        board.undo_move()
+    return legal
+
+
+def has_legal_move(board: Board) -> bool:
+    """
+    True if the side to move has at least one legal move.
+
+    Same answer as bool(get_legal_moves(board)) but stops at the first legal
+    move found. Leaf nodes of the search only need this yes/no answer (to
+    tell checkmate and stalemate from a normal position), and in a typical
+    position the very first pseudo-legal move is legal.
+    """
+    for move in _pseudo_legal_moves(board):
+        board.make_move(move, record_key=False)   # probe: undone at once
+        legal = not _king_in_check(board)
+        board.undo_move()
+        if legal:
+            return True
+    return False
 
 
 def is_checkmate(board: Board) -> bool:
@@ -127,37 +203,51 @@ def is_stalemate(board: Board) -> bool:
 
 # ── Pseudo-legal move generators ─────────────────────────────────────────────
 
+WHITE_PIECES = frozenset('PNBRQK')
+BLACK_PIECES = frozenset('pnbrqk')
+
+
 def _pseudo_legal_moves(board: Board) -> List[Move]:
-    """All moves the current side can make, ignoring whether they leave king in check."""
+    """All moves the current side can make, ignoring whether they leave king in check.
+
+    Squares are scanned a8..h1 and each piece's targets are produced in a
+    fixed order. The order matters: move ordering sorts with a stable sort,
+    so it decides ties, and changing it would change the search.
+    """
+    own = WHITE_PIECES if board.turn == 'w' else BLACK_PIECES
+    squares = board.squares
     moves: List[Move] = []
     for row in range(8):
         for col in range(8):
-            piece = board.squares[row][col]
-            if piece == '.' or board.color(piece) != board.turn:
+            piece = squares[row][col]
+            if piece not in own:
                 continue
             sq = (row, col)
             t  = piece.upper()
-            if   t == 'P': moves.extend(_pawn_moves(board, sq))
-            elif t == 'N': moves.extend(_knight_moves(board, sq))
-            elif t == 'B': moves.extend(_bishop_moves(board, sq))
-            elif t == 'R': moves.extend(_rook_moves(board, sq))
-            elif t == 'Q': moves.extend(_queen_moves(board, sq))
-            elif t == 'K': moves.extend(_king_moves(board, sq))
+            if   t == 'P': _pawn_moves(board, sq, moves)
+            elif t == 'N': _step_moves(squares, sq, KNIGHT_TARGETS[row][col], own, moves)
+            elif t == 'B': _slide(squares, sq, DIAGONAL_RAYS[row][col], own, moves)
+            elif t == 'R': _slide(squares, sq, STRAIGHT_RAYS[row][col], own, moves)
+            elif t == 'Q':
+                _slide(squares, sq, DIAGONAL_RAYS[row][col], own, moves)
+                _slide(squares, sq, STRAIGHT_RAYS[row][col], own, moves)
+            elif t == 'K': _king_moves(board, sq, own, moves)
     return moves
 
 
-def _pawn_moves(board: Board, sq: Tuple[int,int]) -> List[Move]:
-    moves: List[Move] = []
+def _pawn_moves(board: Board, sq: Tuple[int,int], moves: List[Move]):
     row, col = sq
-    piece = board.squares[row][col]
-    white     = piece.isupper()
+    squares = board.squares
+    white     = squares[row][col] == 'P'
     direction = -1 if white else 1          # white moves toward row 0
     start_row = 6  if white else 1
     promo_row = 0  if white else 7
+    enemies   = BLACK_PIECES if white else WHITE_PIECES
 
-    # One square forward
+    # One square forward. (A pawn is never on its promotion row, so nr is
+    # always on the board.)
     nr = row + direction
-    if board.in_bounds(nr, col) and board.squares[nr][col] == '.':
+    if squares[nr][col] == '.':
         if nr == promo_row:
             for p in ('Q','R','B','N'):
                 moves.append(Move(sq, (nr, col), promotion=p))
@@ -166,74 +256,47 @@ def _pawn_moves(board: Board, sq: Tuple[int,int]) -> List[Move]:
             # Two squares from starting rank
             if row == start_row:
                 nr2 = row + 2 * direction
-                if board.squares[nr2][col] == '.':
+                if squares[nr2][col] == '.':
                     moves.append(Move(sq, (nr2, col)))
 
     # Diagonal captures (including en-passant)
-    for dc in (-1, 1):
-        nc = col + dc
-        if not board.in_bounds(nr, nc):
+    for nc in (col - 1, col + 1):
+        if not 0 <= nc < 8:
             continue
-        target = board.squares[nr][nc]
-        enemy  = (white and board.color(target) == 'b') or \
-                 (not white and board.color(target) == 'w')
-        ep     = (nr, nc) == board.en_passant
-
-        if enemy or ep:
+        if squares[nr][nc] in enemies or (nr, nc) == board.en_passant:
             if nr == promo_row:
                 for p in ('Q','R','B','N'):
                     moves.append(Move(sq, (nr, nc), promotion=p))
             else:
                 moves.append(Move(sq, (nr, nc)))
 
-    return moves
+
+def _step_moves(squares, sq, targets, own, moves: List[Move]):
+    """Knight or king steps: any target square not holding one of our pieces."""
+    for r, c in targets:
+        if squares[r][c] not in own:
+            moves.append(Move(sq, (r, c)))
 
 
-def _knight_moves(board: Board, sq: Tuple[int,int]) -> List[Move]:
-    moves: List[Move] = []
-    row, col = sq
-    for dr, dc in ((-2,-1),(-2,1),(-1,-2),(-1,2),(1,-2),(1,2),(2,-1),(2,1)):
-        nr, nc = row + dr, col + dc
-        if board.in_bounds(nr, nc) and board.color(board.squares[nr][nc]) != board.turn:
-            moves.append(Move(sq, (nr, nc)))
-    return moves
-
-
-def _slide(board: Board, sq: Tuple[int,int], directions) -> List[Move]:
-    """Generate sliding moves (bishop / rook / queen)."""
-    moves: List[Move] = []
-    row, col = sq
-    for dr, dc in directions:
-        nr, nc = row + dr, col + dc
-        while board.in_bounds(nr, nc):
-            target = board.squares[nr][nc]
+def _slide(squares, sq, rays, own, moves: List[Move]):
+    """Sliding moves (bishop / rook / queen) along precomputed rays."""
+    for ray in rays:
+        for r, c in ray:
+            target = squares[r][c]
             if target == '.':
-                moves.append(Move(sq, (nr, nc)))
-            elif board.color(target) != board.turn:   # enemy — capture and stop
-                moves.append(Move(sq, (nr, nc)))
+                moves.append(Move(sq, (r, c)))
+            elif target in own:                        # friendly — blocked
                 break
-            else:                                      # friendly — blocked
+            else:                                      # enemy — capture and stop
+                moves.append(Move(sq, (r, c)))
                 break
-            nr += dr; nc += dc
-    return moves
 
 
-def _bishop_moves(board: Board, sq): return _slide(board, sq, ((-1,-1),(-1,1),(1,-1),(1,1)))
-def _rook_moves  (board: Board, sq): return _slide(board, sq, ((-1,0),(1,0),(0,-1),(0,1)))
-def _queen_moves (board: Board, sq): return _slide(board, sq, ((-1,-1),(-1,1),(1,-1),(1,1),(-1,0),(1,0),(0,-1),(0,1)))
-
-
-def _king_moves(board: Board, sq: Tuple[int,int]) -> List[Move]:
-    moves: List[Move] = []
+def _king_moves(board: Board, sq: Tuple[int,int], own, moves: List[Move]):
     row, col = sq
 
     # Normal one-square moves
-    for dr in (-1, 0, 1):
-        for dc in (-1, 0, 1):
-            if dr == dc == 0: continue
-            nr, nc = row + dr, col + dc
-            if board.in_bounds(nr, nc) and board.color(board.squares[nr][nc]) != board.turn:
-                moves.append(Move(sq, (nr, nc)))
+    _step_moves(board.squares, sq, KING_TARGETS[row][col], own, moves)
 
     # Castling
     # The king must not be in check, and must not pass through an attacked square.
@@ -270,4 +333,3 @@ def _king_moves(board: Board, sq: Tuple[int,int]) -> List[Move]:
                 not is_attacked(board, (0,3), attacker)):
             moves.append(Move(sq, (0, 2)))
 
-    return moves
