@@ -137,6 +137,14 @@ class PawnStructureTest(unittest.TestCase):
 
 
 class PieceTermsTest(unittest.TestCase):
+    def assertBlended(self, actual, mg, eg, phase):
+        """A term's effect on the final score equals its blended value, to
+        within 1 cp: the score blends the *total* and rounds once, so a
+        single term's share can differ from blending it alone by rounding."""
+        from evaluate import MAX_PHASE
+        exact = (mg * phase + eg * (MAX_PHASE - phase)) / MAX_PHASE
+        self.assertLessEqual(abs(actual - exact), 1, (actual, exact))
+
     def term_contribution(self, fen, *names):
         """Score with the given weights minus score with them set to zero."""
         import evaluate as ev
@@ -155,12 +163,28 @@ class PieceTermsTest(unittest.TestCase):
         from evaluate import BISHOP_PAIR_MG, BISHOP_PAIR_EG, _blend
         names = ("BISHOP_PAIR_MG", "BISHOP_PAIR_EG")
         # White has the pair; phase = 2 (two bishops).
-        self.assertEqual(self.term_contribution("4k3/8/8/8/8/8/8/2B1KB2 w - - 0 1", *names),
-                         _blend(BISHOP_PAIR_MG, BISHOP_PAIR_EG, 2))
+        self.assertBlended(self.term_contribution("4k3/8/8/8/8/8/8/2B1KB2 w - - 0 1", *names),
+                           BISHOP_PAIR_MG, BISHOP_PAIR_EG, 2)
         # Bishop + knight: no pair, no bonus.
         self.assertEqual(self.term_contribution("4k3/8/8/8/8/8/8/2B1KN2 w - - 0 1", *names), 0)
         # Both sides have the pair: cancels.
         self.assertEqual(self.term_contribution("2b1kb2/8/8/8/8/8/8/2B1KB2 w - - 0 1", *names), 0)
+
+    def test_rook_files(self):
+        from evaluate import (ROOK_OPEN_FILE_MG, ROOK_OPEN_FILE_EG, ROOK_SEMI_OPEN_FILE_MG,
+                              ROOK_SEMI_OPEN_FILE_EG, _blend)
+        names = ("ROOK_OPEN_FILE_MG", "ROOK_OPEN_FILE_EG",
+                 "ROOK_SEMI_OPEN_FILE_MG", "ROOK_SEMI_OPEN_FILE_EG")
+        phase = 2                                            # one rook
+        # d-file: no pawns -> open.
+        self.assertBlended(self.term_contribution("4k3/pp6/8/8/8/8/PP6/3RK3 w - - 0 1", *names),
+                           ROOK_OPEN_FILE_MG, ROOK_OPEN_FILE_EG, phase)
+        # b-file: only a Black pawn -> semi-open.
+        self.assertBlended(self.term_contribution("4k3/pp6/8/8/8/8/P7/1R2K3 w - - 0 1", *names),
+                           ROOK_SEMI_OPEN_FILE_MG, ROOK_SEMI_OPEN_FILE_EG, phase)
+        # a-file: own pawn -> nothing.
+        self.assertEqual(self.term_contribution("4k3/pp6/8/8/8/8/PP6/R3K3 w - - 0 1", *names), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

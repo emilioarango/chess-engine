@@ -156,6 +156,12 @@ ISOLATED_PAWN_MG, ISOLATED_PAWN_EG = -10, -15
 # never do; the pair grows stronger as pawns come off and the board opens.
 BISHOP_PAIR_MG, BISHOP_PAIR_EG = 30, 50
 
+# ── Rooks on open files (mg, eg) ──────────────────────────────────────────────
+# A rook needs open lines. On a file with no pawns it can reach the enemy
+# position; with only enemy pawns on it ("semi-open") it attacks them.
+ROOK_OPEN_FILE_MG, ROOK_OPEN_FILE_EG = 25, 10
+ROOK_SEMI_OPEN_FILE_MG, ROOK_SEMI_OPEN_FILE_EG = 12, 5
+
 # Game phase: how much each piece counts towards "still a middlegame".
 PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}
 MAX_PHASE = 24          # start position: 4 knights + 4 bishops + 4*2 rooks + 2*4 queens
@@ -245,6 +251,7 @@ def evaluate(board: Board) -> int:
     phase = 0
     white_pawns, black_pawns = [], []
     white_bishops = black_bishops = 0
+    white_rooks, black_rooks = [], []
     for row in range(8):
         for col in range(8):
             piece = board.squares[row][col]
@@ -258,6 +265,10 @@ def evaluate(board: Board) -> int:
                 white_pawns.append((row, col))
             elif piece == 'p':
                 black_pawns.append((row, col))
+            elif piece == 'R':
+                white_rooks.append(col)
+            elif piece == 'r':
+                black_rooks.append(col)
             elif piece == 'B':
                 white_bishops += 1
             elif piece == 'b':
@@ -273,6 +284,20 @@ def evaluate(board: Board) -> int:
     pmg, peg = _pawn_structure_cached(white_pawns, black_pawns)
     mg += pmg
     eg += peg
+
+    if white_rooks or black_rooks:
+        white_files = {c for _, c in white_pawns}
+        black_files = {c for _, c in black_pawns}
+        for files, own, enemy, sign in ((white_rooks, white_files, black_files, 1),
+                                        (black_rooks, black_files, white_files, -1)):
+            for c in files:
+                if c not in own:
+                    if c not in enemy:
+                        mg += sign * ROOK_OPEN_FILE_MG
+                        eg += sign * ROOK_OPEN_FILE_EG
+                    else:
+                        mg += sign * ROOK_SEMI_OPEN_FILE_MG
+                        eg += sign * ROOK_SEMI_OPEN_FILE_EG
 
     if white_bishops >= 2:
         mg += BISHOP_PAIR_MG
