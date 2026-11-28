@@ -186,5 +186,33 @@ class PieceTermsTest(unittest.TestCase):
         self.assertEqual(self.term_contribution("4k3/pp6/8/8/8/8/PP6/R3K3 w - - 0 1", *names), 0)
 
 
+    def test_mobility_counts(self):
+        from evaluate import _mobility, MOBILITY
+        sq = lambda n: ("87654321".index(n[1]), "abcdefgh".index(n[0]))
+        empty = [["."] * 8 for _ in range(8)]
+        # Knight on d4 on an empty board: 8 squares. Corner knight: 2.
+        r, c = sq("d4")
+        per_mg, per_eg, typical = MOBILITY['N']
+        self.assertEqual(_mobility(empty, [("N", r, c)]),
+                         (per_mg * (8 - typical), per_eg * (8 - typical)))
+        r, c = sq("a1")
+        self.assertEqual(_mobility(empty, [("N", r, c)])[0], per_mg * (2 - typical))
+        # Rook on a1 hemmed in by own pieces on a2 and b1: 0 squares.
+        # With an enemy pawn on a2 instead it can capture: 1 square.
+        board = [["."] * 8 for _ in range(8)]
+        board[6][0], board[7][1] = "P", "N"
+        per_mg, _, typical = MOBILITY['R']
+        self.assertEqual(_mobility(board, [("R", 7, 0)])[0], per_mg * (0 - typical))
+        board[6][0] = "p"
+        self.assertEqual(_mobility(board, [("R", 7, 0)])[0], per_mg * (1 - typical))
+        # Black pieces count negatively: a black rook on a8 hemmed in by its
+        # own a7 pawn and b8 knight mirrors the white case exactly.
+        mirrored = [["."] * 8 for _ in range(8)]
+        mirrored[1][0], mirrored[0][1] = "p", "n"
+        board[6][0] = "P"
+        self.assertEqual(_mobility(mirrored, [("r", 0, 0)]),
+                         tuple(-x for x in _mobility(board, [("R", 7, 0)])))
+
+
 if __name__ == "__main__":
     unittest.main()

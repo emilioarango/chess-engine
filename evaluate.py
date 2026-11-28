@@ -28,6 +28,7 @@ All weights are named constants in the WEIGHTS section below.
 """
 
 from board import Board
+from moves import DIAGONAL_RAYS, KNIGHT_TARGETS, STRAIGHT_RAYS
 
 # ═════════════════════════════════════════════════════════════════════════════
 # WEIGHTS: every tunable number in the evaluation lives in this section.
@@ -162,6 +163,18 @@ BISHOP_PAIR_MG, BISHOP_PAIR_EG = 30, 50
 ROOK_OPEN_FILE_MG, ROOK_OPEN_FILE_EG = 25, 10
 ROOK_SEMI_OPEN_FILE_MG, ROOK_SEMI_OPEN_FILE_EG = 12, 5
 
+# ── Mobility (mg, eg per square, relative to a typical count) ─────────────────
+# A piece with more squares to go to has more options and is harder to
+# trap. Counted: squares a knight/bishop/rook/queen could move to that are
+# not occupied by its own side (pins and checks ignored, for speed).
+# Scored relative to a typical count, so an average piece scores about 0
+# and material values keep their usual meaning.
+#            per square (mg, eg)   typical count
+MOBILITY = {'N': (4, 4,            4),
+            'B': (5, 5,            7),
+            'R': (2, 4,            7),
+            'Q': (1, 2,           14)}
+
 # Game phase: how much each piece counts towards "still a middlegame".
 PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}
 MAX_PHASE = 24          # start position: 4 knights + 4 bishops + 4*2 rooks + 2*4 queens
@@ -242,6 +255,38 @@ def _pawn_structure_cached(white_pawns, black_pawns):
     return result
 
 
+def _mobility(squares, pieces):
+    """Mobility score (mg, eg), White's view, for [(piece, row, col), ...]."""
+    mg = eg = 0
+    for piece, r, c in pieces:
+        white = piece.isupper()
+        ptype = piece.upper()
+        count = 0
+        if ptype == 'N':
+            for tr, tc in KNIGHT_TARGETS[r][c]:
+                target = squares[tr][tc]
+                if target == '.' or target.isupper() != white:
+                    count += 1
+        else:
+            rays = (DIAGONAL_RAYS[r][c] if ptype == 'B' else
+                    STRAIGHT_RAYS[r][c] if ptype == 'R' else
+                    DIAGONAL_RAYS[r][c] + STRAIGHT_RAYS[r][c])
+            for ray in rays:
+                for tr, tc in ray:
+                    target = squares[tr][tc]
+                    if target == '.':
+                        count += 1
+                        continue
+                    if target.isupper() != white:
+                        count += 1          # can capture
+                    break
+        per_mg, per_eg, typical = MOBILITY[ptype]
+        sign = 1 if white else -1
+        mg += sign * per_mg * (count - typical)
+        eg += sign * per_eg * (count - typical)
+    return mg, eg
+
+
 def evaluate(board: Board) -> int:
     """
     Static evaluation of the position.
@@ -252,6 +297,7 @@ def evaluate(board: Board) -> int:
     white_pawns, black_pawns = [], []
     white_bishops = black_bishops = 0
     white_rooks, black_rooks = [], []
+    mobile = []                          # (piece, row, col) of N, B, R, Q
     for row in range(8):
         for col in range(8):
             piece = board.squares[row][col]
@@ -261,6 +307,8 @@ def evaluate(board: Board) -> int:
             ptype = piece.upper()
             value = PIECE_VALUES[ptype]
             phase += PHASE_WEIGHTS.get(ptype, 0)
+            if ptype in MOBILITY:
+                mobile.append((piece, row, col))
             if piece == 'P':
                 white_pawns.append((row, col))
             elif piece == 'p':
@@ -298,6 +346,10 @@ def evaluate(board: Board) -> int:
                     else:
                         mg += sign * ROOK_SEMI_OPEN_FILE_MG
                         eg += sign * ROOK_SEMI_OPEN_FILE_EG
+
+    mmg, meg = _mobility(board.squares, mobile)
+    mg += mmg
+    eg += meg
 
     if white_bishops >= 2:
         mg += BISHOP_PAIR_MG
