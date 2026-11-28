@@ -193,9 +193,9 @@ Results on the test VM (Intel Xeon @ 2.30 GHz, 4 cores; best of 3):
 
 The original v1 took 13.7–16.3 s for the same depth, but the numbers are
 not comparable: v2's depth 4 includes quiescence search, a much deeper and
-more accurate search. 182,065 of the positions counted are full-width
-nodes plus quiescence nodes. Per-position results are written to
-`bench/results/*.json` with `--json`.
+more accurate search. Position counts include both full-width and
+quiescence positions (182,065 in total at depth 4). Per-position results
+are written to `bench/results/*.json` with `--json`.
 
 Time limits (`tools/overshoot.py`, 0.1/0.5/1.0 s on all 8 positions): worst
 overshoot 3.1 ms. Through UCI, end-to-end (`go movetime` to `bestmove`):
