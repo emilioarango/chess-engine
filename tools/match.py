@@ -55,6 +55,11 @@ def resolve_engine(spec):
 
 
 def _resolve_base(spec):
+    if spec.startswith("uci:"):
+        # The real UCI front end (uci.py) of a version: "uci:v2" for the
+        # working tree or "uci:rev:<commit>".
+        _, directory = _resolve_base(spec[4:])
+        return ("uci", directory)
     if spec in ENGINES:
         return ENGINES[spec]
     if spec.startswith("rev:"):
@@ -108,14 +113,32 @@ class Engine:
     def __init__(self, name):
         kind, directory, overrides = resolve_engine(name)
         self.name = name
-        command = [sys.executable, "-B", ADAPTER, "--kind", kind, "--dir", directory]
-        for override in overrides:
-            command += ["--set", override]
+        if kind == "uci":
+            if overrides:
+                raise SystemExit("overrides are not supported for uci: engines")
+            command = [sys.executable, "-B", os.path.join(directory, "uci.py")]
+        else:
+            command = [sys.executable, "-B", ADAPTER, "--kind", kind, "--dir", directory]
+            for override in overrides:
+                command += ["--set", override]
         self.proc = subprocess.Popen(
             command,
             cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1)
         self.fallbacks = 0
+        if kind == "uci":
+            self.send("uci")
+            self._wait_for("uciok")
+            self.send("isready")
+            self._wait_for("readyok")
+
+    def _wait_for(self, token):
+        while True:
+            line = self.proc.stdout.readline()
+            if not line:
+                raise SystemExit("engine %s exited during handshake" % self.name)
+            if line.split()[:1] == [token]:
+                return
 
     def send(self, line):
         self.proc.stdin.write(line + "\n")
