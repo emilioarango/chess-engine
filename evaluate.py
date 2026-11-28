@@ -151,6 +151,11 @@ DOUBLED_PAWN_MG, DOUBLED_PAWN_EG = -10, -20     # per extra pawn on a file
 # Isolated pawn: no friendly pawn on either adjacent file can ever defend it.
 ISOLATED_PAWN_MG, ISOLATED_PAWN_EG = -10, -15
 
+# ── Bishop pair (mg, eg) ──────────────────────────────────────────────────────
+# Two bishops cover both square colours, which one bishop (or a knight) can
+# never do; the pair grows stronger as pawns come off and the board opens.
+BISHOP_PAIR_MG, BISHOP_PAIR_EG = 30, 50
+
 # Game phase: how much each piece counts towards "still a middlegame".
 PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}
 MAX_PHASE = 24          # start position: 4 knights + 4 bishops + 4*2 rooks + 2*4 queens
@@ -239,6 +244,7 @@ def evaluate(board: Board) -> int:
     mg = eg = 0
     phase = 0
     white_pawns, black_pawns = [], []
+    white_bishops = black_bishops = 0
     for row in range(8):
         for col in range(8):
             piece = board.squares[row][col]
@@ -252,6 +258,10 @@ def evaluate(board: Board) -> int:
                 white_pawns.append((row, col))
             elif piece == 'p':
                 black_pawns.append((row, col))
+            elif piece == 'B':
+                white_bishops += 1
+            elif piece == 'b':
+                black_bishops += 1
 
             if piece.isupper():          # White piece
                 mg += value + MG_TABLES[ptype][row][col]
@@ -263,5 +273,12 @@ def evaluate(board: Board) -> int:
     pmg, peg = _pawn_structure_cached(white_pawns, black_pawns)
     mg += pmg
     eg += peg
+
+    if white_bishops >= 2:
+        mg += BISHOP_PAIR_MG
+        eg += BISHOP_PAIR_EG
+    if black_bishops >= 2:
+        mg -= BISHOP_PAIR_MG
+        eg -= BISHOP_PAIR_EG
 
     return _blend(mg, eg, phase)

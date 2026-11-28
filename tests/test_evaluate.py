@@ -135,5 +135,32 @@ class PawnStructureTest(unittest.TestCase):
         self.assertEqual(self.pawns(["a2", "c3", "c4", "h5"], ["a7", "c6", "c5", "h4"]), (0, 0))
 
 
+
+class PieceTermsTest(unittest.TestCase):
+    def term_contribution(self, fen, *names):
+        """Score with the given weights minus score with them set to zero."""
+        import evaluate as ev
+        saved = {n: getattr(ev, n) for n in names}
+        with_term = evaluate(Board(fen))
+        try:
+            for n in names:
+                setattr(ev, n, 0)
+            without = evaluate(Board(fen))
+        finally:
+            for n, v in saved.items():
+                setattr(ev, n, v)
+        return with_term - without
+
+    def test_bishop_pair_bonus(self):
+        from evaluate import BISHOP_PAIR_MG, BISHOP_PAIR_EG, _blend
+        names = ("BISHOP_PAIR_MG", "BISHOP_PAIR_EG")
+        # White has the pair; phase = 2 (two bishops).
+        self.assertEqual(self.term_contribution("4k3/8/8/8/8/8/8/2B1KB2 w - - 0 1", *names),
+                         _blend(BISHOP_PAIR_MG, BISHOP_PAIR_EG, 2))
+        # Bishop + knight: no pair, no bonus.
+        self.assertEqual(self.term_contribution("4k3/8/8/8/8/8/8/2B1KN2 w - - 0 1", *names), 0)
+        # Both sides have the pair: cancels.
+        self.assertEqual(self.term_contribution("2b1kb2/8/8/8/8/8/8/2B1KB2 w - - 0 1", *names), 0)
+
 if __name__ == "__main__":
     unittest.main()
