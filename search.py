@@ -101,6 +101,7 @@ class SearchResult(NamedTuple):
     nodes: int              # positions visited, quiescence included
     depth: int = 0          # deepest completed iteration (0: fallback move only)
     time: float = 0.0       # seconds spent
+    pv: Tuple[Move, ...] = ()  # principal variation of the completed search
 
 
 class SearchTimeout(Exception):
@@ -192,6 +193,7 @@ HISTORY_MAX     =    50_000     # history scores stay below the killer band
 
 _killers = [[None, None] for _ in range(MAX_PLY)]
 _history = {'w': {}, 'b': {}}   # colour -> {(from_sq, to_sq): score}
+_pv = [[] for _ in range(MAX_PLY)]   # triangular principal-variation table
 
 
 def _reset_ordering_heuristics():
@@ -418,6 +420,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                         or is_insufficient_material(board)
                         or _is_search_repetition(board)):
             return DRAW, None
+        _pv[ply] = []
         return _quiesce(board, alpha, beta, maximising, ply, count=False), None
 
     # ── Draws that depend on the path ───────────────────────────────────────
@@ -427,6 +430,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     # position cannot be checkmate, and stalemate scores 0 anyway, so
     # checking these before the mate test gives the same result.)
     if ply > 0 and (is_insufficient_material(board) or _is_search_repetition(board)):
+        _pv[ply] = []
         return DRAW, None
 
     # ── Transposition table probe ────────────────────────────────────────────
@@ -445,20 +449,24 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
         if entry is not None and entry.depth >= depth:
             score = score_from_tt(entry.score, ply, MATE - MAX_PLY)
             if entry.flag == EXACT:
+                _pv[ply] = []
                 return score, None
             if entry.flag == LOWER:
                 alpha = max(alpha, score)
             else:
                 beta = min(beta, score)
             if alpha >= beta:
+                _pv[ply] = []
                 return score, None
 
     # ── Terminal conditions ──────────────────────────────────────────────────
     legal_moves = get_legal_moves(board)
     if not legal_moves:
+        _pv[ply] = []
         return _no_moves_score(board, maximising, ply), None
     # After the mate test, so mate on the 100th half-move still wins.
     if ply > 0 and is_fifty_move_draw(board):
+        _pv[ply] = []
         return DRAW, None
 
     # ── Recursive case ───────────────────────────────────────────────────────
@@ -473,9 +481,11 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     # badly, the caller always gets a legal move back.
     best_move: Optional[Move] = legal_moves[0]
 
+    _pv[ply] = []
     if maximising:
         best_score = -INF
         for move in legal_moves:
+            _pv[ply + 1] = []
             board.make_move(move)
             score, _ = _alpha_beta(board, depth - 1, alpha, beta, False, ply + 1)
             board.undo_move()
@@ -483,6 +493,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
             if score > best_score:
                 best_score = score
                 best_move  = move
+                _pv[ply] = [move] + _pv[ply + 1]
             alpha = max(alpha, score)
             if beta <= alpha:
                 if _is_quiet(board, move):
@@ -491,6 +502,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     else:
         best_score = INF
         for move in legal_moves:
+            _pv[ply + 1] = []
             board.make_move(move)
             score, _ = _alpha_beta(board, depth - 1, alpha, beta, True, ply + 1)
             board.undo_move()
@@ -498,6 +510,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
             if score < best_score:
                 best_score = score
                 best_move  = move
+                _pv[ply] = [move] + _pv[ply + 1]
             beta = min(beta, score)
             if beta <= alpha:
                 if _is_quiet(board, move):
@@ -577,7 +590,7 @@ def search_position(board: Board, depth: Optional[int] = None,
         for d in range(1, max_depth + 1):
             score, move = _alpha_beta(board, d, -INF, INF, board.turn == 'w', 0)
             best = SearchResult(move, score, nodes + qnodes, d,
-                                time.perf_counter() - start)
+                                time.perf_counter() - start, tuple(_pv[0]))
             _root_first = _move_key(move)
             if on_iteration is not None:
                 on_iteration(best)

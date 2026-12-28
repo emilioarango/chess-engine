@@ -162,7 +162,8 @@ class Engine:
 
         def report(result):
             nps = int(result.nodes / result.time) if result.time > 0 else 0
-            pv = " pv %s" % result.move.to_algebraic() if result.move else ""
+            line = result.pv or ((result.move,) if result.move else ())
+            pv = " pv %s" % " ".join(m.to_algebraic() for m in line) if line else ""
             send("info depth %d score %s nodes %d nps %d time %d%s" % (
                 result.depth, uci_score(result.score, turn), result.nodes, nps,
                 int(result.time * 1000), pv))

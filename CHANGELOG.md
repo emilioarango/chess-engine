@@ -71,6 +71,13 @@ by a margin the matches can support. The rejected SEE+delta bench is
 `bench/results/v3-phase1-qsearch-py312.json`: 75,591 nodes in 9.38 s,
 but timed depth fell and the later matches did not confirm a gain.
 
+### Phase 1: principal variation
+- The search now records a principal variation. UCI `info` prints that
+  line instead of only the best move.
+- Behaviour is unchanged: on four depth-4 positions the best move, score
+  and node count match the previous commit exactly. 151 tests, tactics
+  17/17.
+
 ## v2 (merged)
 
 ### Phase 0: baseline
