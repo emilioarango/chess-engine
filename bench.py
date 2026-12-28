@@ -7,7 +7,8 @@ and Python version. Timed results vary by machine and load. Compare only
 runs made on the same machine.
 
 Usage:
-    python -B bench.py                         # v2 (this directory), depth 4
+    python -B bench.py                         # working tree (v3), depth 4
+    python -B bench.py --engine v2             # frozen v2 in baseline/v2
     python -B bench.py --engine v1             # frozen original in baseline/v1
     python -B bench.py --depth 3 --repeat 5
     python -B bench.py --json bench/results/v2-phase0-py313.json
@@ -37,7 +38,8 @@ import time
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ENGINES = {
-    "v2": ROOT,
+    "v3": ROOT,
+    "v2": os.path.join(ROOT, "baseline", "v2"),
     "v1": os.path.join(ROOT, "baseline", "v1"),
 }
 
@@ -171,7 +173,7 @@ def main():
         return
 
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--engine", choices=sorted(ENGINES), default="v2")
+    ap.add_argument("--engine", choices=sorted(ENGINES), default="v3")
     ap.add_argument("--depth", type=int, default=4)
     ap.add_argument("--repeat", type=int, default=3)
     ap.add_argument("--json", metavar="PATH", help="also write results as JSON")

@@ -42,6 +42,24 @@ class MatchStatsTest(unittest.TestCase):
         self.assertAlmostEqual(match.elo_from_score(0.75), 190.8, places=1)
         self.assertEqual(match.elo_from_score(1.0), float("inf"))
 
+    def test_paired_openings_use_pair_count(self):
+        results = [
+            {"opening": "Italian", "pair_id": "Italian#0",
+             "points": {"a": 1.0, "b": 0.0}, "reason": "checkmate"},
+            {"opening": "Italian", "pair_id": "Italian#0",
+             "points": {"a": 1.0, "b": 0.0}, "reason": "checkmate"},
+            {"opening": "Sicilian", "pair_id": "Sicilian#1",
+             "points": {"a": 0.5, "b": 0.5}, "reason": "threefold repetition"},
+            {"opening": "Sicilian", "pair_id": "Sicilian#1",
+             "points": {"a": 0.0, "b": 1.0}, "reason": "checkmate"},
+        ]
+        summary = match.summarise(results, "a")
+        self.assertEqual(summary["pairs"], 2)
+        self.assertEqual(summary["pentanomial"], [0, 1, 0, 0, 1])
+        self.assertAlmostEqual(summary["pair_score"], 0.625)
+        self.assertLessEqual(summary["pair_score_95ci"][0], summary["pair_score"])
+        self.assertGreaterEqual(summary["pair_score_95ci"][1], summary["pair_score"])
+
 
 if __name__ == "__main__":
     unittest.main()

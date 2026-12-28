@@ -10,7 +10,27 @@ for the commands that reproduce them.
 This log includes changes that failed, made the engine weaker or showed
 no measurable benefit.
 
-## v2 (unreleased)
+## v3 (in development)
+
+### Phase 0: freeze and remeasure v2
+- Froze the v2 engine (commit `500d5dc`) in `baseline/v2/`, guarded by
+  SHA-256 hashes. v1 remains frozen and unchanged.
+- Added GitHub Actions CI for the full unittest suite on Python 3.11,
+  3.12 and 3.13. Tournaments stay out of CI.
+- Extended `tools/match.py`: working-tree `v3`, frozen `v2`, external UCI
+  binaries, opening files, seeds, target game counts, PGN export, and
+  paired-opening (pentanomial) confidence intervals.
+- Added `tools/report.py` for average completed depth, timed tactics,
+  fallback frequency, overshoot, peak RSS and engine errors.
+- Remeasured v2 on this VM (Python 3.12.3): 128 tests after the freeze
+  (126 original + 2 new), tactics 17/17 at required depth, depth-4 bench
+  182,065 nodes in 11.32 s (16,083 nps). Timed search worst overshoot
+  3.9 ms. Timed tactics: 15/17 at 0.2 s, 17/17 at 1.0 s. At 0.1 s, 2 of 8
+  bench positions fell back to depth 0. Peak RSS about 39 MB. These
+  replace the older README timings for this machine; they are not an Elo
+  rating. Full record: `bench/results/v2-baseline-py312.json`.
+
+## v2 (merged)
 
 ### Phase 0: baseline
 - Froze the original engine (commit `45d087f`) in `baseline/v1/`, guarded by
