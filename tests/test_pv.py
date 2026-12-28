@@ -41,6 +41,20 @@ class PrincipalVariationTest(unittest.TestCase):
         play_pv(probe, result.pv)
         self.assertEqual(get_legal_moves(probe), [])
 
+    def test_aspiration_still_finds_mate_and_restores_the_board(self):
+        fen = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"
+        board = Board(fen)
+        before = snapshot(board)
+        previous = search.USE_ASPIRATION
+        search.USE_ASPIRATION = True
+        try:
+            result = search_position(board, depth=3)
+        finally:
+            search.USE_ASPIRATION = previous
+        self.assertEqual(result.move.to_algebraic(), "d1d8")
+        self.assertEqual(result.score, 99999)
+        self.assertEqual(snapshot(board), before)
+
     def test_pvs_still_finds_mate_and_restores_the_board(self):
         fen = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"
         board = Board(fen)

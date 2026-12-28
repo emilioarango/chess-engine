@@ -89,6 +89,19 @@ but timed depth fell and the later matches did not confirm a gain.
   Records: `matches/v3-pvs-vs-prev-20g-0.3s.json`,
   `matches/v3-pvs-vs-prev-60g-0.3s.json`.
 
+### Phase 1: aspiration windows, not retained
+- Added aspiration windows at the root. From depth 3, each iteration
+  searches a 50-centipawn window around the previous score, doubles the
+  window on a fail, and falls back to a full window. Mate scores use a
+  full window. On Kiwipete depth 4, nodes fell from 206,931 to 125,245
+  with the same move `e2a6` and score 81.
+- 20-game screen vs the previous v3 commit, 0.3 s, seed 1:
+  +5 =8 −7, score 0.450.
+- 60-game validation vs the previous v3 commit: +24 =17 −19, score
+  0.542, paired 95% CI 0.475–0.608. Inconclusive, so aspiration stays
+  off. Records: `matches/v3-aspiration-vs-prev-20g-0.3s.json`,
+  `matches/v3-aspiration-vs-prev-60g-0.3s.json`.
+
 ## v2 (merged)
 
 ### Phase 0: baseline

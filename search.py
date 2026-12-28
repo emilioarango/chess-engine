@@ -80,6 +80,8 @@ USE_SEE = False         # SEE capture ordering; 60-game match was inconclusive
 USE_SEE_PRUNE = False   # skip non-checking captures with SEE < 0
 USE_DELTA = False       # delta pruning; 20-game screen did not beat v2
 USE_PVS = False         # principal variation search; 60-game match was inconclusive
+USE_ASPIRATION = False  # aspiration windows; 60-game match was inconclusive
+ASPIRATION_MARGIN = 50  # centipawns; doubled on each failed re-search
 
 # Index in board.keys of the position the current search started from.
 # Repetitions at or after it happened inside the search tree.
@@ -548,6 +550,38 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     return best_score, best_move
 
 
+def _search_root(board: Board, depth: int, previous_score: Optional[int]):
+    """Search the root, optionally inside an aspiration window.
+
+    A fail-low or fail-high result is not trusted: the window is widened
+    and the same depth is searched again. Mate scores and the first two
+    iterations use a full window, because their scores jump too far for a
+    narrow guess to be useful.
+    """
+    maximising = board.turn == 'w'
+    if (not USE_ASPIRATION or depth < 3 or previous_score is None
+            or is_mate_score(previous_score)):
+        return _alpha_beta(board, depth, -INF, INF, maximising, 0)
+
+    delta = ASPIRATION_MARGIN
+    alpha = max(-INF, previous_score - delta)
+    beta = min(INF, previous_score + delta)
+    while True:
+        score, move = _alpha_beta(board, depth, alpha, beta, maximising, 0)
+        if score <= alpha:
+            delta *= 2
+            alpha = max(-INF, previous_score - delta)
+            beta = min(INF, previous_score + delta)
+        elif score >= beta:
+            delta *= 2
+            alpha = max(-INF, previous_score - delta)
+            beta = min(INF, previous_score + delta)
+        else:
+            return score, move
+        if alpha <= -INF and beta >= INF:
+            return _alpha_beta(board, depth, -INF, INF, maximising, 0)
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def search_position(board: Board, depth: Optional[int] = None,
@@ -601,11 +635,13 @@ def search_position(board: Board, depth: Optional[int] = None,
     best = SearchResult(_order_moves(board, legal)[0], 0, 0, 0, 0.0)
 
     try:
+        previous_score = None
         for d in range(1, max_depth + 1):
-            score, move = _alpha_beta(board, d, -INF, INF, board.turn == 'w', 0)
+            score, move = _search_root(board, d, previous_score)
             best = SearchResult(move, score, nodes + qnodes, d,
                                 time.perf_counter() - start, tuple(_pv[0]))
             _root_first = _move_key(move)
+            previous_score = score
             if on_iteration is not None:
                 on_iteration(best)
     except SearchTimeout:
