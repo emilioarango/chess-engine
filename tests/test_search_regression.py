@@ -119,6 +119,48 @@ class MatePromotionDrawTest(unittest.TestCase):
         self.assertEqual(board.to_fen(), fen)
         self.assertEqual(snapshot(board), before)
 
+    def test_lmr_still_finds_mate_and_restores_the_board(self):
+        fen = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"
+        board = Board(fen)
+        before = snapshot(board)
+        previous = search.USE_LMR
+        search.USE_LMR = True
+        try:
+            result = search_position(board, depth=3)
+        finally:
+            search.USE_LMR = previous
+        self.assertEqual(result.move.to_algebraic(), "d1d8")
+        self.assertEqual(result.score, MATE - 1)
+        self.assertEqual(snapshot(board), before)
+
+    def test_lmr_still_finds_rook_mate_in_three(self):
+        fen = "1k6/8/8/2K5/8/8/8/7R w - - 0 1"
+        board = Board(fen)
+        before = snapshot(board)
+        previous = search.USE_LMR
+        search.USE_LMR = True
+        try:
+            result = search_position(board, depth=5)
+        finally:
+            search.USE_LMR = previous
+        self.assertIn(result.move.to_algebraic(), {"c5b6", "c5c6"})
+        self.assertEqual(result.score, MATE - 5)
+        self.assertEqual(snapshot(board), before)
+
+    def test_lmr_timeout_restores_the_board(self):
+        fen = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
+        board = Board(fen)
+        before = snapshot(board)
+        previous = search.USE_LMR
+        search.USE_LMR = True
+        try:
+            result = search_position(board, movetime=0.03)
+        finally:
+            search.USE_LMR = previous
+        legal = {m.to_algebraic() for m in get_legal_moves(board)}
+        self.assertIn(result.move.to_algebraic(), legal)
+        self.assertEqual(snapshot(board), before)
+
     def test_zugzwang_position_returns_a_legal_move(self):
         # White is not in check, but every move worsens the pawn ending.
         # Until null-move pruning lands this only guards legality/restore;

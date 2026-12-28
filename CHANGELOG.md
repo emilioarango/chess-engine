@@ -102,6 +102,31 @@ but timed depth fell and the later matches did not confirm a gain.
   off. Records: `matches/v3-aspiration-vs-prev-20g-0.3s.json`,
   `matches/v3-aspiration-vs-prev-60g-0.3s.json`.
 
+### Phase 2: late move reductions, not retained
+- Added late move reductions. From depth 3, quiet moves after the first
+  three are searched one ply shallower, then re-searched at full depth if
+  they beat alpha. Captures, promotions, checks, evasions, the root, and
+  positions with fewer than five non-king pieces stay at full depth. The
+  sparse-ending guard was required: without it, fixed-depth rook mates
+  were missed.
+- On Kiwipete, depth 5 nodes fell from 1,061,098 to 297,888 and depth 6
+  nodes from 1,931,799 to 1,255,923, with the same move `e2a6` and score
+  44 in both cases.
+- At 0.3 s the retained engine often finishes below the depth where LMR
+  starts, so the longer clock was also measured. All matches below are
+  vs the previous v3 commit, seed 1. Scores are not Elo ratings.
+- 0.3 s, 20 games: +7 =8 −5, score 0.550.
+- 0.3 s, 60 games: +21 =19 −20, score 0.508, paired 95% CI 0.432–0.584.
+- 1.0 s, 20 games: +9 =3 −8, score 0.525.
+- 1.0 s, 60 games: +29 =12 −19, score 0.583, paired 95% CI 0.475–0.692.
+- 1.0 s, 200 games: +89 =41 −70, score 0.548, paired 95% CI 0.498–0.597.
+  The interval still includes 0.5, so LMR stays off.
+  Records: `matches/v3-lmr-vs-prev-20g-0.3s.json`,
+  `matches/v3-lmr-vs-prev-60g-0.3s.json`,
+  `matches/v3-lmr-vs-prev-20g-1.0s.json`,
+  `matches/v3-lmr-vs-prev-60g-1.0s.json`,
+  `matches/v3-lmr-vs-prev-200g-1.0s.json`.
+
 ## v2 (merged)
 
 ### Phase 0: baseline

@@ -82,6 +82,10 @@ USE_DELTA = False       # delta pruning; 20-game screen did not beat v2
 USE_PVS = False         # principal variation search; 60-game match was inconclusive
 USE_ASPIRATION = False  # aspiration windows; 60-game match was inconclusive
 ASPIRATION_MARGIN = 50  # centipawns; doubled on each failed re-search
+USE_LMR = False         # late move reductions; 200-game match was inconclusive
+LMR_MIN_DEPTH = 3       # shallower nodes are searched at full depth
+LMR_MOVE_INDEX = 3      # first moves stay at full depth; later quiet moves may drop 1 ply
+LMR_MIN_PIECES = 5      # skip LMR in sparse endings, where a reduced ply can hide a mate
 
 # Index in board.keys of the position the current search started from.
 # Repetitions at or after it happened inside the search tree.
@@ -483,21 +487,18 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     # Start with a real move rather than None: even if every move scores
     # badly, the caller always gets a legal move back.
     best_move: Optional[Move] = legal_moves[0]
+    in_check = is_in_check(board, board.turn)
 
     _pv[ply] = []
     if maximising:
         best_score = -INF
         for index, move in enumerate(legal_moves):
             _pv[ply + 1] = []
+            quiet = _is_quiet(board, move)
             board.make_move(move)
-            if not USE_PVS or index == 0:
-                score, _ = _alpha_beta(board, depth - 1, alpha, beta, False, ply + 1)
-            else:
-                # Null window: prove the move is not better than alpha.
-                score, _ = _alpha_beta(board, depth - 1, alpha, alpha + 1, False, ply + 1)
-                if alpha < score < beta:
-                    _pv[ply + 1] = []
-                    score, _ = _alpha_beta(board, depth - 1, alpha, beta, False, ply + 1)
+            reduction = _lmr_reduction(board, depth, ply, index, quiet, in_check)
+            score = _search_child(board, depth, alpha, beta, False, ply + 1,
+                                  index, reduction)
             board.undo_move()
 
             if score > best_score:
@@ -506,21 +507,18 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                 _pv[ply] = [move] + _pv[ply + 1]
             alpha = max(alpha, score)
             if beta <= alpha:
-                if _is_quiet(board, move):
+                if quiet:
                     _record_cutoff(board, move, ply, depth)
                 break          # ← Beta cut-off: minimiser won't allow this branch
     else:
         best_score = INF
         for index, move in enumerate(legal_moves):
             _pv[ply + 1] = []
+            quiet = _is_quiet(board, move)
             board.make_move(move)
-            if not USE_PVS or index == 0:
-                score, _ = _alpha_beta(board, depth - 1, alpha, beta, True, ply + 1)
-            else:
-                score, _ = _alpha_beta(board, depth - 1, beta - 1, beta, True, ply + 1)
-                if alpha < score < beta:
-                    _pv[ply + 1] = []
-                    score, _ = _alpha_beta(board, depth - 1, alpha, beta, True, ply + 1)
+            reduction = _lmr_reduction(board, depth, ply, index, quiet, in_check)
+            score = _search_child(board, depth, alpha, beta, True, ply + 1,
+                                  index, reduction)
             board.undo_move()
 
             if score < best_score:
@@ -529,7 +527,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                 _pv[ply] = [move] + _pv[ply + 1]
             beta = min(beta, score)
             if beta <= alpha:
-                if _is_quiet(board, move):
+                if quiet:
                     _record_cutoff(board, move, ply, depth)
                 break          # ← Alpha cut-off: maximiser won't allow this branch
 
@@ -548,6 +546,64 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                  _move_key(best_move))
 
     return best_score, best_move
+
+
+def _lmr_reduction(board: Board, depth: int, ply: int, index: int,
+                   quiet: bool, in_check: bool) -> int:
+    """Plies to drop for a late quiet move. The board is already after the move.
+
+    The first moves, captures, promotions, checks, and evasions stay at full
+    depth. The root is never reduced: its best move is the one the engine
+    will play. A reduced search that beats alpha is searched again at full
+    depth by `_search_child`.
+    """
+    if (not USE_LMR or ply == 0 or depth < LMR_MIN_DEPTH
+            or index < LMR_MOVE_INDEX or not quiet or in_check):
+        return 0
+    if is_in_check(board, board.turn):
+        return 0
+    # A one-ply reduction made the fixed-depth mate suite miss rook mates.
+    # Sparse endings keep the full depth; middlegames still reduce.
+    pieces = 0
+    for row in board.squares:
+        for piece in row:
+            if piece != '.' and piece.upper() != 'K':
+                pieces += 1
+                if pieces >= LMR_MIN_PIECES:
+                    return 1
+    return 0
+
+
+def _search_child(board: Board, depth: int, alpha: int, beta: int,
+                  maximising: bool, ply: int, index: int, reduction: int) -> int:
+    """Search one child, optionally at reduced depth.
+
+    `maximising` is the child's side. A reduced search uses the same window
+    rules as a full-depth search. If that reduced result beats the current
+    bound, the child is searched again at full depth so a late move is not
+    discarded on a shallow look.
+    """
+    child_depth = depth - 1 - reduction
+    if not USE_PVS or index == 0:
+        score, _ = _alpha_beta(board, child_depth, alpha, beta, maximising, ply)
+    elif maximising:
+        score, _ = _alpha_beta(board, child_depth, beta - 1, beta, True, ply)
+        if alpha < score < beta:
+            _pv[ply] = []
+            score, _ = _alpha_beta(board, child_depth, alpha, beta, True, ply)
+    else:
+        score, _ = _alpha_beta(board, child_depth, alpha, alpha + 1, False, ply)
+        if alpha < score < beta:
+            _pv[ply] = []
+            score, _ = _alpha_beta(board, child_depth, alpha, beta, False, ply)
+
+    # Parent maximising means the child is minimising, and the reverse.
+    parent_maximising = not maximising
+    if reduction and ((parent_maximising and score > alpha)
+                      or ((not parent_maximising) and score < beta)):
+        _pv[ply] = []
+        score, _ = _alpha_beta(board, depth - 1, alpha, beta, maximising, ply)
+    return score
 
 
 def _search_root(board: Board, depth: int, previous_score: Optional[int]):
