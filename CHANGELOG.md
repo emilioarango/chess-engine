@@ -78,6 +78,17 @@ but timed depth fell and the later matches did not confirm a gain.
   and node count match the previous commit exactly. 151 tests, tactics
   17/17.
 
+### Phase 1: principal variation search, not retained
+- Added PVS: after the first move, later moves are searched with a null
+  window and re-searched only if that window fails. On Kiwipete depth 4,
+  nodes fell from 206,931 to 69,778 with the same move and score.
+- 20-game screen vs the previous v3 commit, 0.3 s, seed 1:
+  +5 =7 −8, score 0.425.
+- 60-game validation vs the previous v3 commit: +22 =18 −20, score
+  0.517, paired 95% CI 0.417–0.616. Inconclusive, so PVS stays off.
+  Records: `matches/v3-pvs-vs-prev-20g-0.3s.json`,
+  `matches/v3-pvs-vs-prev-60g-0.3s.json`.
+
 ## v2 (merged)
 
 ### Phase 0: baseline

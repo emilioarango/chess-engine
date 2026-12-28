@@ -79,6 +79,7 @@ DELTA_MARGIN = 200      # qsearch may skip a capture that cannot raise alpha
 USE_SEE = False         # SEE capture ordering; 60-game match was inconclusive
 USE_SEE_PRUNE = False   # skip non-checking captures with SEE < 0
 USE_DELTA = False       # delta pruning; 20-game screen did not beat v2
+USE_PVS = False         # principal variation search; 60-game match was inconclusive
 
 # Index in board.keys of the position the current search started from.
 # Repetitions at or after it happened inside the search tree.
@@ -484,10 +485,17 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     _pv[ply] = []
     if maximising:
         best_score = -INF
-        for move in legal_moves:
+        for index, move in enumerate(legal_moves):
             _pv[ply + 1] = []
             board.make_move(move)
-            score, _ = _alpha_beta(board, depth - 1, alpha, beta, False, ply + 1)
+            if not USE_PVS or index == 0:
+                score, _ = _alpha_beta(board, depth - 1, alpha, beta, False, ply + 1)
+            else:
+                # Null window: prove the move is not better than alpha.
+                score, _ = _alpha_beta(board, depth - 1, alpha, alpha + 1, False, ply + 1)
+                if alpha < score < beta:
+                    _pv[ply + 1] = []
+                    score, _ = _alpha_beta(board, depth - 1, alpha, beta, False, ply + 1)
             board.undo_move()
 
             if score > best_score:
@@ -501,10 +509,16 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                 break          # ← Beta cut-off: minimiser won't allow this branch
     else:
         best_score = INF
-        for move in legal_moves:
+        for index, move in enumerate(legal_moves):
             _pv[ply + 1] = []
             board.make_move(move)
-            score, _ = _alpha_beta(board, depth - 1, alpha, beta, True, ply + 1)
+            if not USE_PVS or index == 0:
+                score, _ = _alpha_beta(board, depth - 1, alpha, beta, True, ply + 1)
+            else:
+                score, _ = _alpha_beta(board, depth - 1, beta - 1, beta, True, ply + 1)
+                if alpha < score < beta:
+                    _pv[ply + 1] = []
+                    score, _ = _alpha_beta(board, depth - 1, alpha, beta, True, ply + 1)
             board.undo_move()
 
             if score < best_score:

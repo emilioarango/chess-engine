@@ -3,6 +3,7 @@
 import unittest
 
 from helpers import Board, get_legal_moves, snapshot
+import search
 from search import search_position
 
 
@@ -39,6 +40,19 @@ class PrincipalVariationTest(unittest.TestCase):
         probe = Board(board.to_fen())
         play_pv(probe, result.pv)
         self.assertEqual(get_legal_moves(probe), [])
+
+    def test_pvs_still_finds_mate_and_restores_the_board(self):
+        fen = "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"
+        board = Board(fen)
+        before = snapshot(board)
+        previous = search.USE_PVS
+        search.USE_PVS = True
+        try:
+            result = search_position(board, depth=2)
+        finally:
+            search.USE_PVS = previous
+        self.assertEqual(result.move.to_algebraic(), "d1d8")
+        self.assertEqual(snapshot(board), before)
 
     def test_timeout_keeps_the_last_completed_pv(self):
         fen = Board.STARTING_FEN
