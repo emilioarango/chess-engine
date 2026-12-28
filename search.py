@@ -66,6 +66,7 @@ from board import Board, Move
 from moves import get_legal_captures, get_legal_moves, has_legal_move, is_in_check
 from evaluate import evaluate, PIECE_VALUES
 from rules import is_fifty_move_draw, is_insufficient_material
+from see import see
 from tt import EXACT, LOWER, UPPER, TranspositionTable, score_from_tt, score_to_tt
 from typing import Callable, NamedTuple, Optional, Tuple
 import time
@@ -74,6 +75,10 @@ MATE = 100_000          # score of "checkmate right now", before ply adjustment
 MAX_PLY = 1_000         # no search goes this deep, so |score| > MATE - MAX_PLY means mate
 INF = 1_000_000         # search window bound; larger than any reachable score
 DRAW = 0                # no contempt: a draw is scored as exactly equal
+DELTA_MARGIN = 200      # qsearch may skip a capture that cannot raise alpha
+USE_SEE = False         # SEE capture ordering; 60-game match was inconclusive
+USE_SEE_PRUNE = False   # skip non-checking captures with SEE < 0
+USE_DELTA = False       # delta pruning; 20-game screen did not beat v2
 
 # Index in board.keys of the position the current search started from.
 # Repetitions at or after it happened inside the search tree.
@@ -153,6 +158,13 @@ def _mvv_lva(board: Board, move: Move) -> int:
 def _order_moves(board: Board, moves: list) -> list:
     """Captures first, by MVV-LVA (used by quiescence and as a fallback)."""
     return sorted(moves, key=lambda m: _mvv_lva(board, m), reverse=True)
+
+
+def _order_captures(board: Board, moves: list) -> list:
+    """Quiescence order: SEE first, then MVV-LVA for ties."""
+    if not USE_SEE:
+        return _order_moves(board, moves)
+    return sorted(moves, key=lambda m: (see(board, m), _mvv_lva(board, m)), reverse=True)
 
 
 # ── Move ordering for the main search ─────────────────────────────────────────
@@ -312,8 +324,10 @@ def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
         best = -INF if maximising else INF
     else:
         # Captures are irreversible, so no repetition can arise here, but a
-        # capture can leave a dead position (e.g. K+B v K).
+        # capture can leave a dead position (e.g. K+B v K) or a stalemate.
         if ply > 0 and (is_fifty_move_draw(board) or is_insufficient_material(board)):
+            return DRAW
+        if not has_legal_move(board):
             return DRAW
         best = evaluate(board)                       # stand pat
         if ply >= QSEARCH_MAX_PLY:
@@ -327,8 +341,30 @@ def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
                 return best
             beta = min(beta, best)
         moves = get_legal_captures(board)
+        moves = _order_captures(board, moves)
+    if is_in_check(board, board.turn):
+        moves = _order_moves(board, moves)
 
-    for move in _order_moves(board, moves):
+    in_check = is_in_check(board, board.turn)
+    for move in moves:
+        # Losing or futile captures may be skipped, but not checks,
+        # promotions, or evasions: those can still mate or win material
+        # after the reply.
+        if (USE_DELTA or USE_SEE_PRUNE) and not in_check and move.promotion is None:
+            board.make_move(move)
+            gives_check = is_in_check(board, board.turn)
+            victim = move.captured
+            board.undo_move()
+            if not gives_check:
+                if USE_DELTA:
+                    gain = (PIECE_VALUES.get(victim.upper(), PIECE_VALUES["P"])
+                            if victim != "." else PIECE_VALUES["P"])
+                    if maximising and best + gain + DELTA_MARGIN <= alpha:
+                        continue
+                    if (not maximising) and best - gain - DELTA_MARGIN >= beta:
+                        continue
+                if USE_SEE_PRUNE and see(board, move) < 0:
+                    continue
         board.make_move(move)
         score = _quiesce(board, alpha, beta, not maximising, ply + 1)
         board.undo_move()

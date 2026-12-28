@@ -30,6 +30,47 @@ no measurable benefit.
   replace the older README timings for this machine; they are not an Elo
   rating. Full record: `bench/results/v2-baseline-py312.json`.
 
+### Phase 1: quiescence correctness
+- **Fixed:** quiescence now scores stalemate after a capture as a draw,
+  and `get_legal_captures` includes quiet underpromotions.
+- Added SEE, used only by optional ordering and pruning flags. A king
+  recapture is ignored when the destination is still defended.
+- Targeted regressions cover SEE, delta pruning, checking captures,
+  forced mates, promotions, repetition history, zugzwang legality,
+  search interruption, and board restoration.
+- Retained configuration: correctness fixes on; SEE ordering, SEE
+  pruning, and delta pruning off. 148 tests, tactics 17/17.
+- Depth-4 bench of the retained engine: 283,507 nodes in 24.95 s
+  (11,361 nps). The extra nodes come from searching more promotions and
+  stalemate checks. Timed depth at 1.0 s averaged 3.50, against 4.13 for
+  frozen v2. Timed tactics stayed 15/17 at 0.2 s and 17/17 at 1.0 s.
+  Peak RSS about 36 MB. Record: `bench/results/v3-phase1-correctness-py312.json`.
+- Correctness-only vs frozen v2, 60 games at 0.3 s, seed 1:
+  +22 =15 −23, score 0.492, paired 95% CI 0.391–0.593. Kept because the
+  change is a correctness fix and the match showed no meaningful
+  regression. `matches/v3-qsearch-correctness-60g-0.3s.json`.
+
+### Phase 1 experiments not retained
+All matches below are v3 vs frozen v2 at 0.3 s per move, seed 1, on this
+VM. Scores are from v3's point of view. None of these is an Elo rating.
+
+| Experiment | Games | Result | Decision |
+|---|---:|---|---|
+| Early SEE + delta, before king-SEE and checking-capture fixes | 20 | +13 =5 −2, score 0.775 | Superseded; later code did not reproduce it |
+| Same 20-game sample after those fixes | 20 | +8 =2 −10, score 0.450 | Not retained |
+| SEE pruning + delta pruning | 60 | +20 =12 −28, score 0.433, paired CI 0.316–0.551 | Rejected |
+| Correctness only | 20 | +7 =7 −6, score 0.525 | Screen only |
+| SEE pruning only | 20 | +8 =2 −10, score 0.450 | Rejected |
+| Delta pruning only | 20 | +5 =7 −8, score 0.425 | Rejected |
+| SEE ordering only | 20 | +8 =6 −6, score 0.550 | Screen only |
+| SEE ordering only | 60 | +24 =13 −23, score 0.508, paired CI 0.419–0.598 | Inconclusive; left off |
+
+The early 20-game win is not a strength claim. After the SEE and
+checking-capture fixes, neither pruning nor SEE ordering beat frozen v2
+by a margin the matches can support. The rejected SEE+delta bench is
+`bench/results/v3-phase1-qsearch-py312.json`: 75,591 nodes in 9.38 s,
+but timed depth fell and the later matches did not confirm a gain.
+
 ## v2 (merged)
 
 ### Phase 0: baseline
