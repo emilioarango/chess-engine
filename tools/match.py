@@ -9,6 +9,7 @@ and counted separately as "adjudicated".
 
     python -B tools/match.py --movetime 0.3                # v2 vs v1, all openings
     python -B tools/match.py --movetime 0.3 --openings 4 --json out.json
+    python -B tools/match.py --movetime 0.3 --games 20 --seed 1 --workers 4
 
 Reported: wins/draws/losses from the first engine's point of view, errors
 (illegal or missing moves; the offending side loses), the score and an Elo
@@ -20,6 +21,7 @@ results depend on the machine.
 import argparse
 import json
 import math
+import multiprocessing
 import os
 import platform
 import subprocess
@@ -42,6 +44,9 @@ ENGINES = {
 }
 
 
+_RESOLVED = {}
+
+
 def resolve_engine(spec):
     """'v3' (working tree), 'v2' (frozen v2), 'v1' (frozen original),
     'rev:<commit>', 'uci:<engine>' or 'ext:<path-to-uci-binary>'.
@@ -49,9 +54,12 @@ def resolve_engine(spec):
     Any of these may be followed by '|module.NAME=value' overrides, e.g.
     'rev:abc123|evaluate.USE_MOBILITY=False', for ablation tests. Returns
     (kind, directory, overrides)."""
+    if spec in _RESOLVED:
+        return _RESOLVED[spec]
     base, *overrides = spec.split("|")
     kind, directory = _resolve_base(base)
-    return kind, directory, overrides
+    _RESOLVED[spec] = (kind, directory, overrides)
+    return _RESOLVED[spec]
 
 
 def _resolve_base(spec):
@@ -177,6 +185,39 @@ class Engine:
             self.proc.wait(timeout=5)
         except Exception:
             self.proc.kill()
+
+
+def play_pair(job):
+    """Play one opening twice, with each engine as White.
+
+    Each call starts its own engine processes, so independent pairs can run
+    in separate workers. The opening line is fixed by the match seed before
+    any worker starts.
+    """
+    pair_index, name, line, first, second, movetime, max_plies = job
+    engines = {first: Engine(first), second: Engine(second)}
+    pair_id = "%s#%d" % (name, pair_index)
+    results = []
+    try:
+        for white_name in (first, second):
+            black_name = second if white_name == first else first
+            score, reason, moves, think = play_game(
+                engines[white_name], engines[black_name], line.split(),
+                movetime, max_plies)
+            wp = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[score]
+            points = {white_name: wp, black_name: 1 - wp}
+            results.append({
+                "opening": name, "pair_id": pair_id,
+                "white": white_name, "black": black_name,
+                "result": score, "reason": reason, "plies": len(moves),
+                "points": points, "moves": " ".join(moves),
+                "avg_think_s": {k: (sum(v) / len(v) if v else 0.0) for k, v in think.items()},
+            })
+    finally:
+        for engine in engines.values():
+            engine.close()
+    fallbacks = {key: engine.fallbacks for key, engine in engines.items()}
+    return pair_index, results, fallbacks
 
 
 def play_game(white, black, opening_moves, movetime, max_plies):
@@ -345,47 +386,59 @@ def main():
     ap.add_argument("--games", type=int,
                     help="target game count; repeats the opening suite as needed")
     ap.add_argument("--seed", type=int, help="shuffle openings with this seed")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="opening pairs to play at once (default 1)")
     ap.add_argument("--max-plies", type=int, default=300)
     ap.add_argument("--json", metavar="PATH")
     ap.add_argument("--pgn", metavar="PATH")
     args = ap.parse_args()
+    if args.workers < 1:
+        raise SystemExit("--workers must be at least 1")
 
     first, second = args.engines
     openings = load_openings(args.openings_file, args.openings, args.seed)
     if not openings:
         raise SystemExit("no openings to play")
     target_pairs = (args.games + 1) // 2 if args.games else len(openings)
-    engines = {first: Engine(first), second: Engine(second)}
+    # Resolve revision engines once so every worker reads the same extract.
+    resolve_engine(first)
+    resolve_engine(second)
+    jobs = []
+    for pair_index in range(target_pairs):
+        name, line = openings[pair_index % len(openings)]
+        jobs.append((pair_index, name, line, first, second, args.movetime, args.max_plies))
+
     results = []
+    fallbacks = {first: 0, second: 0}
     started = time.time()
+    workers = min(args.workers, len(jobs))
+    if workers == 1:
+        finished = map(play_pair, jobs)
+        pool = None
+    else:
+        pool = multiprocessing.get_context("spawn").Pool(workers)
+        finished = pool.imap_unordered(play_pair, jobs)
     try:
-        for pair_index in range(target_pairs):
-            name, line = openings[pair_index % len(openings)]
-            pair_id = "%s#%d" % (name, pair_index)
-            for white_name in (first, second):
-                black_name = second if white_name == first else first
-                score, reason, moves, think = play_game(
-                    engines[white_name], engines[black_name], line.split(),
-                    args.movetime, args.max_plies)
-                wp = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[score]
-                points = {white_name: wp, black_name: 1 - wp}
-                results.append({
-                    "opening": name, "pair_id": pair_id,
-                    "white": white_name, "black": black_name,
-                    "result": score, "reason": reason, "plies": len(moves),
-                    "points": points, "moves": " ".join(moves),
-                    "avg_think_s": {k: (sum(v) / len(v) if v else 0) for k, v in think.items()},
-                })
+        by_pair = {}
+        for pair_index, pair_results, pair_fallbacks in finished:
+            by_pair[pair_index] = pair_results
+            for key, count in pair_fallbacks.items():
+                fallbacks[key] = fallbacks.get(key, 0) + count
+            for game in pair_results:
                 print("%-14s %s-%s  %-7s %-26s %3d plies  think %s %.2fs / %s %.2fs" % (
-                    name, white_name, black_name, score, reason, len(moves),
-                    first, results[-1]["avg_think_s"][first],
-                    second, results[-1]["avg_think_s"][second]), flush=True)
+                    game["opening"], game["white"], game["black"], game["result"],
+                    game["reason"], game["plies"],
+                    first, game["avg_think_s"][first],
+                    second, game["avg_think_s"][second]), flush=True)
+        for pair_index in range(target_pairs):
+            results.extend(by_pair[pair_index])
     finally:
-        for e in engines.values():
-            e.close()
+        if pool is not None:
+            pool.close()
+            pool.join()
 
     summary = summarise(results, first)
-    summary["adapter_fallbacks"] = {k: e.fallbacks for k, e in engines.items()}
+    summary["adapter_fallbacks"] = fallbacks
     print("\n%s vs %s: +%d =%d -%d  (%d games, %d errors, %d adjudicated)" % (
         first, second, summary["wins"], summary["draws"], summary["losses"],
         summary["games"], summary["errors"], summary["adjudicated"]))

@@ -127,6 +127,12 @@ but timed depth fell and the later matches did not confirm a gain.
   `matches/v3-lmr-vs-prev-60g-1.0s.json`,
   `matches/v3-lmr-vs-prev-200g-1.0s.json`.
 
+### Match runner: parallel opening pairs
+- `tools/match.py --workers N` plays independent opening pairs in separate
+  processes. The seed still fixes the opening order before any game starts,
+  and the JSON report is written back in pair order. `--workers 1` remains
+  the default.
+
 ### Phase 2: null-move pruning, not retained
 - Added null-move pruning. A side that is not in check may pass, and if a
   reduced search of that pass still beats the window the node is cut off.

@@ -42,6 +42,12 @@ class MatchStatsTest(unittest.TestCase):
         self.assertAlmostEqual(match.elo_from_score(0.75), 190.8, places=1)
         self.assertEqual(match.elo_from_score(1.0), float("inf"))
 
+    def test_seeded_openings_are_stable(self):
+        first = match.load_openings(None, 4, 1)
+        second = match.load_openings(None, 4, 1)
+        self.assertEqual(first, second)
+        self.assertEqual(len(first), 4)
+
     def test_paired_openings_use_pair_count(self):
         results = [
             {"opening": "Italian", "pair_id": "Italian#0",
