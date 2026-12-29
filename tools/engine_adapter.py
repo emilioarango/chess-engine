@@ -95,7 +95,7 @@ def go_v1(search_mod, moves_mod, board, movetime):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--kind", choices=["v1", "v2"], required=True)
+    ap.add_argument("--kind", choices=["v1", "v2", "v3"], required=True)
     ap.add_argument("--dir", required=True, help="directory holding the engine modules")
     ap.add_argument("--set", action="append", default=[], metavar="MODULE.NAME=VALUE",
                     help="override a module constant after import, e.g. "
@@ -131,7 +131,7 @@ def main():
         elif cmd == "go":
             movetime = int(parts[parts.index("movetime") + 1]) / 1000.0
             with contextlib.redirect_stdout(sys.stderr):
-                if args.kind == "v2":
+                if args.kind in ("v2", "v3"):
                     move = go_v2(search_mod, board, movetime)
                 else:
                     move = go_v1(search_mod, moves_mod, board, movetime)

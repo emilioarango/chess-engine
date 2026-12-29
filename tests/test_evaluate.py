@@ -56,7 +56,9 @@ class SymmetryTest(unittest.TestCase):
         self.assertGreater(checked[0], 4000)
 
     def test_start_position_is_balanced(self):
-        self.assertEqual(evaluate(Board()), 0)
+        # White to move, so the retained tempo bonus is included.
+        from evaluate import TEMPO
+        self.assertEqual(evaluate(Board()), TEMPO)
 
 
 
@@ -277,6 +279,20 @@ class PieceTermsTest(unittest.TestCase):
         import evaluate as ev
         self.assertFalse(ev.USE_MOBILITY)
         self.assertFalse(ev.USE_KING_SAFETY)
+        self.assertTrue(ev.USE_TEMPO)
+
+    def test_tempo_follows_the_side_to_move(self):
+        import evaluate as ev
+        fen_w = "4k3/8/8/8/8/8/8/4K3 w - - 0 1"
+        fen_b = "4k3/8/8/8/8/8/8/4K3 b - - 0 1"
+        saved = ev.USE_TEMPO
+        try:
+            ev.USE_TEMPO = True
+            self.assertEqual(evaluate(Board(fen_w)), ev.TEMPO)
+            self.assertEqual(evaluate(Board(fen_b)), -ev.TEMPO)
+            self.assertEqual(evaluate(Board(mirror_fen(fen_w))), -evaluate(Board(fen_w)))
+        finally:
+            ev.USE_TEMPO = saved
 
 if __name__ == "__main__":
     unittest.main()

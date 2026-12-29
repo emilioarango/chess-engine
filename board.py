@@ -125,7 +125,22 @@ def _find_king(squares, color: str) -> Tuple[int, int]:
     raise FenError("no %s king" % color)   # unreachable after _parse_placement
 
 
-@dataclass
+class NullPass:
+    """A skipped turn, used only inside null-move search.
+
+    It lives on the same history stack as real moves so a timeout can unwind
+    it with undo_move. It is not a legal chess move and must not be played
+    in a game.
+    """
+
+    def __init__(self, board):
+        self.prev_en_passant = board.en_passant
+        self.prev_halfmove = board.halfmove_clock
+        self.prev_hash = board.hash
+        self.prev_fullmove = board.fullmove_number
+
+
+@dataclass(slots=True)
 class Move:
     """Represents a single chess move."""
     from_sq: Tuple[int, int]          # (row, col) source square
@@ -428,6 +443,26 @@ class Board:
         if record_key:
             self.keys.append(h)
 
+    def make_null(self):
+        """Give the opponent the move without moving a piece.
+
+        Castling rights stay put. The en-passant target is cleared, the
+        halfmove clock advances, and the hash follows those changes.
+        """
+        saved = NullPass(self)
+        h = self.hash ^ SIDE_KEY
+        old_ep = self.ep_square_for_key()
+        if old_ep is not None:
+            h ^= EP_KEYS[old_ep[1]]
+        self.en_passant = None
+        self.halfmove_clock += 1
+        if self.turn == 'b':
+            self.fullmove_number += 1
+        self.turn = self.opponent()
+        self.hash = h
+        self.history.append(saved)
+        self.keys.append(h)
+
     def undo_move(self):
         """Restore the board to its state before the last move."""
         if not self.history:
@@ -437,6 +472,13 @@ class Board:
         # every move was recorded. An unrecorded probe added no key.
         if len(self.keys) > len(self.history) + 1:
             self.keys.pop()
+        if isinstance(move, NullPass):
+            self.turn = self.opponent()
+            self.en_passant = move.prev_en_passant
+            self.halfmove_clock = move.prev_halfmove
+            self.hash = move.prev_hash
+            self.fullmove_number = move.prev_fullmove
+            return
         self.turn = self.opponent()      # switch back
 
         fr, fc = move.from_sq

@@ -66,6 +66,7 @@ from board import Board, Move
 from moves import get_legal_captures, get_legal_moves, has_legal_move, is_in_check
 from evaluate import evaluate, PIECE_VALUES
 from rules import is_fifty_move_draw, is_insufficient_material
+from see import see
 from tt import EXACT, LOWER, UPPER, TranspositionTable, score_from_tt, score_to_tt
 from typing import Callable, NamedTuple, Optional, Tuple
 import time
@@ -74,10 +75,25 @@ MATE = 100_000          # score of "checkmate right now", before ply adjustment
 MAX_PLY = 1_000         # no search goes this deep, so |score| > MATE - MAX_PLY means mate
 INF = 1_000_000         # search window bound; larger than any reachable score
 DRAW = 0                # no contempt: a draw is scored as exactly equal
+DELTA_MARGIN = 200      # qsearch may skip a capture that cannot raise alpha
+USE_SEE = False         # SEE capture ordering; 60-game match was inconclusive
+USE_SEE_PRUNE = False   # skip non-checking captures with SEE < 0
+USE_DELTA = False       # delta pruning; 20-game screen did not beat v2
+USE_PVS = False         # principal variation search; 60-game match was inconclusive
+USE_ASPIRATION = False  # aspiration windows; 60-game match was inconclusive
+ASPIRATION_MARGIN = 50  # centipawns; doubled on each failed re-search
+USE_LMR = False         # late move reductions; 200-game match was inconclusive
+LMR_MIN_DEPTH = 3       # shallower nodes are searched at full depth
+LMR_MOVE_INDEX = 3      # first moves stay at full depth; later quiet moves may drop 1 ply
+LMR_MIN_PIECES = 5      # skip LMR in sparse endings, where a reduced ply can hide a mate
+USE_NULL = False        # null-move pruning; 60-game match scored 0.475
+NULL_REDUCTION = 2      # plies dropped from the pass search, on top of the usual one
+NULL_MIN_DEPTH = 3      # shallower nodes search every move
 
 # Index in board.keys of the position the current search started from.
 # Repetitions at or after it happened inside the search tree.
 _root_index = 0
+_in_null = False        # a null search may not pass again immediately
 
 MAX_DEPTH = 64          # iteration cap when only a time limit is given
 CHECK_EVERY = 32        # poll the clock / stop flag every this many nodes
@@ -96,6 +112,8 @@ class SearchResult(NamedTuple):
     nodes: int              # positions visited, quiescence included
     depth: int = 0          # deepest completed iteration (0: fallback move only)
     time: float = 0.0       # seconds spent
+    pv: Tuple[Move, ...] = ()  # principal variation of the completed search
+    seldepth: int = 0       # deepest ply reached, quiescence included
 
 
 class SearchTimeout(Exception):
@@ -117,6 +135,8 @@ def new_game():
 _deadline: Optional[float] = None       # time.perf_counter() value, or None
 _stop = None                            # object with is_set(), e.g. threading.Event
 _root_first = None                      # move key to search first at the root
+_node_limit = None                      # stop after this many nodes, or None
+seldepth = 0                            # deepest ply reached in the current search
 
 
 def _move_key(move: Move):
@@ -155,6 +175,13 @@ def _order_moves(board: Board, moves: list) -> list:
     return sorted(moves, key=lambda m: _mvv_lva(board, m), reverse=True)
 
 
+def _order_captures(board: Board, moves: list) -> list:
+    """Quiescence order: SEE first, then MVV-LVA for ties."""
+    if not USE_SEE:
+        return _order_moves(board, moves)
+    return sorted(moves, key=lambda m: (see(board, m), _mvv_lva(board, m)), reverse=True)
+
+
 # ── Move ordering for the main search ─────────────────────────────────────────
 # Alpha-beta prunes most when the best move comes first, so moves are
 # sorted by how likely they are to be best (biggest score first):
@@ -180,6 +207,7 @@ HISTORY_MAX     =    50_000     # history scores stay below the killer band
 
 _killers = [[None, None] for _ in range(MAX_PLY)]
 _history = {'w': {}, 'b': {}}   # colour -> {(from_sq, to_sq): score}
+_pv = [[] for _ in range(MAX_PLY)]   # triangular principal-variation table
 
 
 def _reset_ordering_heuristics():
@@ -274,8 +302,15 @@ def _is_search_repetition(board: Board) -> bool:
 
 def _check_time():
     if ((_deadline is not None and time.perf_counter() >= _deadline)
-            or (_stop is not None and _stop.is_set())):
+            or (_stop is not None and _stop.is_set())
+            or (_node_limit is not None and nodes + qnodes >= _node_limit)):
         raise SearchTimeout
+
+
+def _note_ply(ply: int):
+    global seldepth
+    if ply > seldepth:
+        seldepth = ply
 
 
 def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
@@ -300,6 +335,7 @@ def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
     Returns the score from White's perspective, like _alpha_beta.
     """
     global qnodes
+    _note_ply(ply)
     if count:
         qnodes += 1
         if qnodes % CHECK_EVERY == 0:
@@ -312,8 +348,10 @@ def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
         best = -INF if maximising else INF
     else:
         # Captures are irreversible, so no repetition can arise here, but a
-        # capture can leave a dead position (e.g. K+B v K).
+        # capture can leave a dead position (e.g. K+B v K) or a stalemate.
         if ply > 0 and (is_fifty_move_draw(board) or is_insufficient_material(board)):
+            return DRAW
+        if not has_legal_move(board):
             return DRAW
         best = evaluate(board)                       # stand pat
         if ply >= QSEARCH_MAX_PLY:
@@ -327,8 +365,30 @@ def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
                 return best
             beta = min(beta, best)
         moves = get_legal_captures(board)
+        moves = _order_captures(board, moves)
+    if is_in_check(board, board.turn):
+        moves = _order_moves(board, moves)
 
-    for move in _order_moves(board, moves):
+    in_check = is_in_check(board, board.turn)
+    for move in moves:
+        # Losing or futile captures may be skipped, but not checks,
+        # promotions, or evasions: those can still mate or win material
+        # after the reply.
+        if (USE_DELTA or USE_SEE_PRUNE) and not in_check and move.promotion is None:
+            board.make_move(move)
+            gives_check = is_in_check(board, board.turn)
+            victim = move.captured
+            board.undo_move()
+            if not gives_check:
+                if USE_DELTA:
+                    gain = (PIECE_VALUES.get(victim.upper(), PIECE_VALUES["P"])
+                            if victim != "." else PIECE_VALUES["P"])
+                    if maximising and best + gain + DELTA_MARGIN <= alpha:
+                        continue
+                    if (not maximising) and best - gain - DELTA_MARGIN >= beta:
+                        continue
+                if USE_SEE_PRUNE and see(board, move) < 0:
+                    continue
         board.make_move(move)
         score = _quiesce(board, alpha, beta, not maximising, ply + 1)
         board.undo_move()
@@ -363,8 +423,9 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     Returns (score, best_move).
     score is always from White's perspective (positive = White winning).
     """
-    global nodes
+    global nodes, _in_null
     nodes += 1
+    _note_ply(ply)
     # Polling the clock costs far less than a node, but every 32 nodes is
     # still plenty: at ~20k nodes/s that is about 1.5 ms between checks.
     if nodes % CHECK_EVERY == 0:
@@ -382,6 +443,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                         or is_insufficient_material(board)
                         or _is_search_repetition(board)):
             return DRAW, None
+        _pv[ply] = []
         return _quiesce(board, alpha, beta, maximising, ply, count=False), None
 
     # ── Draws that depend on the path ───────────────────────────────────────
@@ -391,6 +453,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     # position cannot be checkmate, and stalemate scores 0 anyway, so
     # checking these before the mate test gives the same result.)
     if ply > 0 and (is_insufficient_material(board) or _is_search_repetition(board)):
+        _pv[ply] = []
         return DRAW, None
 
     # ── Transposition table probe ────────────────────────────────────────────
@@ -409,21 +472,58 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
         if entry is not None and entry.depth >= depth:
             score = score_from_tt(entry.score, ply, MATE - MAX_PLY)
             if entry.flag == EXACT:
+                _pv[ply] = []
                 return score, None
             if entry.flag == LOWER:
                 alpha = max(alpha, score)
             else:
                 beta = min(beta, score)
             if alpha >= beta:
+                _pv[ply] = []
                 return score, None
 
     # ── Terminal conditions ──────────────────────────────────────────────────
     legal_moves = get_legal_moves(board)
     if not legal_moves:
+        _pv[ply] = []
         return _no_moves_score(board, maximising, ply), None
     # After the mate test, so mate on the 100th half-move still wins.
     if ply > 0 and is_fifty_move_draw(board):
+        _pv[ply] = []
         return DRAW, None
+
+    # Null move: if passing still beats the window, a real move will too.
+    # Never at the root, in check, after another pass, or with only pawns.
+    in_check = is_in_check(board, board.turn)
+    # A wide window cannot produce a null cutoff, so the pass is tried only
+    # when beta is already a real bound. The pass itself uses a null window.
+    can_cut = (maximising and beta < INF) or ((not maximising) and alpha > -INF)
+    if (USE_NULL and ply > 0 and depth >= NULL_MIN_DEPTH and not in_check
+            and not _in_null and can_cut
+            and _has_non_pawn_material(board, board.turn)):
+        board.make_null()
+        _in_null = True
+        reduction = NULL_REDUCTION if depth >= 5 else 1
+        try:
+            if maximising:
+                null_score, _ = _alpha_beta(board, depth - 1 - reduction,
+                                            beta - 1, beta, False, ply + 1)
+            else:
+                null_score, _ = _alpha_beta(board, depth - 1 - reduction,
+                                            alpha, alpha + 1, True, ply + 1)
+        finally:
+            _in_null = False
+            board.undo_move()
+        if maximising and null_score >= beta:
+            _pv[ply] = []
+            if use_tt:
+                TT.store(key, depth, LOWER, score_to_tt(beta, ply, MATE - MAX_PLY), None)
+            return beta, None
+        if (not maximising) and null_score <= alpha:
+            _pv[ply] = []
+            if use_tt:
+                TT.store(key, depth, UPPER, score_to_tt(alpha, ply, MATE - MAX_PLY), None)
+            return alpha, None
 
     # ── Recursive case ───────────────────────────────────────────────────────
     legal_moves = _order_search_moves(board, legal_moves, ply, tt_move)
@@ -437,34 +537,45 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     # badly, the caller always gets a legal move back.
     best_move: Optional[Move] = legal_moves[0]
 
+    _pv[ply] = []
     if maximising:
         best_score = -INF
-        for move in legal_moves:
+        for index, move in enumerate(legal_moves):
+            _pv[ply + 1] = []
+            quiet = _is_quiet(board, move)
             board.make_move(move)
-            score, _ = _alpha_beta(board, depth - 1, alpha, beta, False, ply + 1)
+            reduction = _lmr_reduction(board, depth, ply, index, quiet, in_check)
+            score = _search_child(board, depth, alpha, beta, False, ply + 1,
+                                  index, reduction)
             board.undo_move()
 
             if score > best_score:
                 best_score = score
                 best_move  = move
+                _pv[ply] = [move] + _pv[ply + 1]
             alpha = max(alpha, score)
             if beta <= alpha:
-                if _is_quiet(board, move):
+                if quiet:
                     _record_cutoff(board, move, ply, depth)
                 break          # ← Beta cut-off: minimiser won't allow this branch
     else:
         best_score = INF
-        for move in legal_moves:
+        for index, move in enumerate(legal_moves):
+            _pv[ply + 1] = []
+            quiet = _is_quiet(board, move)
             board.make_move(move)
-            score, _ = _alpha_beta(board, depth - 1, alpha, beta, True, ply + 1)
+            reduction = _lmr_reduction(board, depth, ply, index, quiet, in_check)
+            score = _search_child(board, depth, alpha, beta, True, ply + 1,
+                                  index, reduction)
             board.undo_move()
 
             if score < best_score:
                 best_score = score
                 best_move  = move
+                _pv[ply] = [move] + _pv[ply + 1]
             beta = min(beta, score)
             if beta <= alpha:
-                if _is_quiet(board, move):
+                if quiet:
                     _record_cutoff(board, move, ply, depth)
                 break          # ← Alpha cut-off: maximiser won't allow this branch
 
@@ -485,11 +596,117 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     return best_score, best_move
 
 
+def _has_non_pawn_material(board: Board, color: str) -> bool:
+    """True if `color` has a piece other than king and pawns.
+
+    Null-move pruning is refused without one: in a pawn ending, passing can
+    look better than any real move.
+    """
+    for row in board.squares:
+        for piece in row:
+            if piece == '.' or piece.upper() in 'KP':
+                continue
+            if piece.isupper() == (color == 'w'):
+                return True
+    return False
+
+
+def _lmr_reduction(board: Board, depth: int, ply: int, index: int,
+                   quiet: bool, in_check: bool) -> int:
+    """Plies to drop for a late quiet move. The board is already after the move.
+
+    The first moves, captures, promotions, checks, and evasions stay at full
+    depth. The root is never reduced: its best move is the one the engine
+    will play. A reduced search that beats alpha is searched again at full
+    depth by `_search_child`.
+    """
+    if (not USE_LMR or ply == 0 or depth < LMR_MIN_DEPTH
+            or index < LMR_MOVE_INDEX or not quiet or in_check):
+        return 0
+    if is_in_check(board, board.turn):
+        return 0
+    # A one-ply reduction made the fixed-depth mate suite miss rook mates.
+    # Sparse endings keep the full depth; middlegames still reduce.
+    pieces = 0
+    for row in board.squares:
+        for piece in row:
+            if piece != '.' and piece.upper() != 'K':
+                pieces += 1
+                if pieces >= LMR_MIN_PIECES:
+                    return 1
+    return 0
+
+
+def _search_child(board: Board, depth: int, alpha: int, beta: int,
+                  maximising: bool, ply: int, index: int, reduction: int) -> int:
+    """Search one child, optionally at reduced depth.
+
+    `maximising` is the child's side. A reduced search uses the same window
+    rules as a full-depth search. If that reduced result beats the current
+    bound, the child is searched again at full depth so a late move is not
+    discarded on a shallow look.
+    """
+    child_depth = depth - 1 - reduction
+    if not USE_PVS or index == 0:
+        score, _ = _alpha_beta(board, child_depth, alpha, beta, maximising, ply)
+    elif maximising:
+        score, _ = _alpha_beta(board, child_depth, beta - 1, beta, True, ply)
+        if alpha < score < beta:
+            _pv[ply] = []
+            score, _ = _alpha_beta(board, child_depth, alpha, beta, True, ply)
+    else:
+        score, _ = _alpha_beta(board, child_depth, alpha, alpha + 1, False, ply)
+        if alpha < score < beta:
+            _pv[ply] = []
+            score, _ = _alpha_beta(board, child_depth, alpha, beta, False, ply)
+
+    # Parent maximising means the child is minimising, and the reverse.
+    parent_maximising = not maximising
+    if reduction and ((parent_maximising and score > alpha)
+                      or ((not parent_maximising) and score < beta)):
+        _pv[ply] = []
+        score, _ = _alpha_beta(board, depth - 1, alpha, beta, maximising, ply)
+    return score
+
+
+def _search_root(board: Board, depth: int, previous_score: Optional[int]):
+    """Search the root, optionally inside an aspiration window.
+
+    A fail-low or fail-high result is not trusted: the window is widened
+    and the same depth is searched again. Mate scores and the first two
+    iterations use a full window, because their scores jump too far for a
+    narrow guess to be useful.
+    """
+    maximising = board.turn == 'w'
+    if (not USE_ASPIRATION or depth < 3 or previous_score is None
+            or is_mate_score(previous_score)):
+        return _alpha_beta(board, depth, -INF, INF, maximising, 0)
+
+    delta = ASPIRATION_MARGIN
+    alpha = max(-INF, previous_score - delta)
+    beta = min(INF, previous_score + delta)
+    while True:
+        score, move = _alpha_beta(board, depth, alpha, beta, maximising, 0)
+        if score <= alpha:
+            delta *= 2
+            alpha = max(-INF, previous_score - delta)
+            beta = min(INF, previous_score + delta)
+        elif score >= beta:
+            delta *= 2
+            alpha = max(-INF, previous_score - delta)
+            beta = min(INF, previous_score + delta)
+        else:
+            return score, move
+        if alpha <= -INF and beta >= INF:
+            return _alpha_beta(board, depth, -INF, INF, maximising, 0)
+
+
 # ── Public API ────────────────────────────────────────────────────────────────
 
 def search_position(board: Board, depth: Optional[int] = None,
                     movetime: Optional[float] = None, stop=None,
-                    on_iteration: Optional[Callable[[SearchResult], None]] = None
+                    on_iteration: Optional[Callable[[SearchResult], None]] = None,
+                    nodes_limit: Optional[int] = None
                     ) -> SearchResult:
     """
     Search the position by iterative deepening, without printing anything.
@@ -506,21 +723,25 @@ def search_position(board: Board, depth: Optional[int] = None,
     None only if the game is already over by checkmate or stalemate.
     The board is left exactly as it was given, even after a timeout.
     """
-    if depth is None and movetime is None:
-        raise ValueError("give a search depth, a movetime, or both")
+    if depth is None and movetime is None and nodes_limit is None:
+        raise ValueError("give a search depth, a movetime, a node limit, or a combination")
     if depth is not None and (not isinstance(depth, int) or depth < 1):
         raise ValueError("search depth must be a positive integer, got %r" % (depth,))
     if movetime is not None and not movetime > 0:
         raise ValueError("movetime must be a positive number of seconds, got %r" % (movetime,))
+    if nodes_limit is not None and (not isinstance(nodes_limit, int) or nodes_limit < 1):
+        raise ValueError("node limit must be a positive integer, got %r" % (nodes_limit,))
     max_depth = depth if depth is not None else MAX_DEPTH
 
-    global nodes, qnodes, _root_index, _deadline, _stop, _root_first
+    global nodes, qnodes, seldepth, _root_index, _deadline, _stop, _root_first, _node_limit
     start = time.perf_counter()
     nodes = 0
     qnodes = 0
+    seldepth = 0
     _root_index = len(board.keys) - 1
     _deadline = start + movetime if movetime is not None else None
     _stop = stop
+    _node_limit = nodes_limit
     _root_first = None
     root_history = len(board.history)
     TT.new_search()
@@ -538,11 +759,13 @@ def search_position(board: Board, depth: Optional[int] = None,
     best = SearchResult(_order_moves(board, legal)[0], 0, 0, 0, 0.0)
 
     try:
+        previous_score = None
         for d in range(1, max_depth + 1):
-            score, move = _alpha_beta(board, d, -INF, INF, board.turn == 'w', 0)
+            score, move = _search_root(board, d, previous_score)
             best = SearchResult(move, score, nodes + qnodes, d,
-                                time.perf_counter() - start)
+                                time.perf_counter() - start, tuple(_pv[0]), seldepth)
             _root_first = _move_key(move)
+            previous_score = score
             if on_iteration is not None:
                 on_iteration(best)
     except SearchTimeout:
@@ -552,8 +775,10 @@ def search_position(board: Board, depth: Optional[int] = None,
     finally:
         _deadline = None
         _stop = None
+        _node_limit = None
 
-    return best._replace(nodes=nodes + qnodes, time=time.perf_counter() - start)
+    return best._replace(nodes=nodes + qnodes, time=time.perf_counter() - start,
+                         seldepth=seldepth)
 
 
 def format_score(score: int) -> str:

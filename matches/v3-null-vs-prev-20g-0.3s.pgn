@@ -1,0 +1,260 @@
+[Event "chess-engine match"]
+[Site "local"]
+[Round "1"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "1-0"]
+[Opening "Catalan"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "165"]
+
+1. d2d4 g8f6 2. c2c4 e7e6 3. g2g3 d7d5 4. f1g2 f8b4 5. b1d2 b8c6 6. c4d5 e6d5 7. g1f3 e8g8 8. e1g1 c8e6 9. e2e3 f8e8 10. d1c2 d8d6 11. a2a3 b4a5 12. f3g5 e6g4 13. g5f3 a5b6 14. f1e1 a8d8 15. c2b3 g4f5 16. b3c3 a7a6 17. c3b3 h7h6 18. b3c3 d6e6 19. c3b3 e6d6 20. b3c3 d6e6 21. c3b3 f5g6 22. b3c3 e6f5 23. c3b3 f5e6 24. b3c3 e6f5 25. f3h4 b6d4 26. h4f5 d4c3 27. f5g7 g8g7 28. b2c3 f6e4 29. d2e4 g6e4 30. f2f3 e4g6 31. e3e4 d5e4 32. f3e4 c6e5 33. c1e3 e5d3 34. e3d4 g7g8 35. e1d1 d3e5 36. a1b1 b7b5 37. d4e3 g8g7 38. e3f4 d8d1 39. b1d1 e5c6 40. d1e1 c6e5 41. e1d1 e5c6 42. d1e1 c6e5 43. e1b1 f7f5 44. e4f5 g6f5 45. b1d1 f5g4 46. d1d5 e5f3 47. g1f2 c7c6 48. g2f3 c6d5 49. f3g4 g7g6 50. g4f3 e8d8 51. h2h3 d8d7 52. f2e3 d7e7 53. e3d4 g6f5 54. f3d5 h6h5 55. c3c4 e7e1 56. c4b5 e1d1 57. d4c5 a6b5 58. d5f3 d1d3 59. f3h5 d3a3 60. h5e2 b5b4 61. c5b4 a3a8 62. e2d3 f5e6 63. d3c4 e6f5 64. c4d3 f5e6 65. d3c4 e6f5 66. b4c5 a8c8 67. c5d5 c8d8 68. f4d6 d8e8 69. g3g4 f5f6 70. h3h4 e8d8 71. g4g5 f6g6 72. d5e5 d8h8 73. c4d3 g6g7 74. g5g6 h8h4 75. e5f5 h4h5 76. f5e6 h5h3 77. d6e5 g7g8 78. d3c4 h3h4 79. c4d5 h4d4 80. e5d4 g8f8 81. e6d6 f8e8 82. g6g7 e8d8 83. g7g8q 1-0
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "2"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "1/2-1/2"]
+[Opening "Catalan"]
+[TimeControl "0.3"]
+[Termination "insufficient material"]
+[PlyCount "201"]
+
+1. d2d4 g8f6 2. c2c4 e7e6 3. g2g3 d7d5 4. f1g2 f8b4 5. b1d2 b8c6 6. c4d5 e6d5 7. g1f3 e8g8 8. e1g1 c8e6 9. e2e3 f8e8 10. d1c2 d8d6 11. a2a3 b4a5 12. f3g5 e6g4 13. g5f3 a5b6 14. f1e1 a8d8 15. c2b3 g4f5 16. b3c3 a7a6 17. c3b3 h7h6 18. b3c3 d6e6 19. c3b3 e6d6 20. b3c3 d6e6 21. c3b3 f5g6 22. b3c3 e6f5 23. c3b3 f5e6 24. b3c3 e6f5 25. f3h4 b6d4 26. h4f5 d4c3 27. f5g7 g8g7 28. b2c3 f6e4 29. d2e4 g6e4 30. f2f3 e4g6 31. e3e4 d5e4 32. f3e4 c6e5 33. c1e3 e5d3 34. e3d4 g7g8 35. e1d1 d3e5 36. a1b1 b7b5 37. d4e3 g8g7 38. e3f4 d8d1 39. b1d1 e5c6 40. d1e1 c6e5 41. e1d1 e5c6 42. d1e1 c6e5 43. e1b1 f7f5 44. e4f5 g6f5 45. b1d1 f5g4 46. d1d5 e5f3 47. g1f2 c7c6 48. g2f3 c6d5 49. f3g4 g7g6 50. g4f3 e8d8 51. h2h3 d8d7 52. f2e3 d7e7 53. e3d4 g6f5 54. f3d5 h6h5 55. c3c4 e7e1 56. c4b5 e1d1 57. d4c5 a6b5 58. d5f3 d1d3 59. f3h5 d3a3 60. h5e2 b5b4 61. c5b4 a3a8 62. e2d3 f5e6 63. d3c4 e6f5 64. c4d3 f5e6 65. d3c4 e6f5 66. b4c5 a8c8 67. c5d5 c8d8 68. f4d6 d8e8 69. g3g4 f5f6 70. h3h4 e8d8 71. g4g5 f6g6 72. d5e5 d8h8 73. c4d3 g6g7 74. g5g6 h8h4 75. e5f5 h4h5 76. f5e6 g7g8 77. d3c4 g8g7 78. c4d3 g7g8 79. d3c4 g8g7 80. d6f4 h5h4 81. f4e5 g7g6 82. c4d3 g6g5 83. e5f6 g5g4 84. e6e5 h4h6 85. f6g7 h6h2 86. e5e4 h2d2 87. d3b5 g4g5 88. g7e5 d2c2 89. b5d3 c2f2 90. e4e3 f2g2 91. e3e4 g2g1 92. e5b2 g1g3 93. d3f1 g3g1 94. f1d3 g1d1 95. d3c2 d1e1 96. e4f3 e1e8 97. c2d3 e8b8 98. b2e5 b8b3 99. e5f4 g5f6 100. f3e3 b3d3 101. e3d3 1/2-1/2
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "3"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "1/2-1/2"]
+[Opening "Najdorf"]
+[TimeControl "0.3"]
+[Termination "threefold repetition"]
+[PlyCount "131"]
+
+1. e2e4 c7c5 2. g1f3 d7d6 3. d2d4 c5d4 4. f3d4 g8f6 5. b1c3 a7a6 6. c1e3 e7e5 7. d4f5 b8c6 8. f1c4 f6e4 9. f5g7 e8e7 10. c3e4 f8g7 11. e1g1 c8f5 12. e3g5 f7f6 13. e4g3 f5c2 14. g5f6 g7f6 15. d1c2 d6d5 16. g3f5 e7f8 17. a1d1 d5d4 18. f2f4 c6b4 19. c2b3 d8b6 20. f4e5 d4d3 21. f1f2 f6e5 22. c4d3 a8d8 23. a2a3 b4d5 24. f5d6 f8e7 25. b3b6 d5b6 26. d6b7 d8d5 27. d1d2 e5d4 28. d2e2 e7d7 29. d3e4 h8c8 30. g1f1 c8c1 31. e2e1 c1e1 32. f1e1 d4f2 33. e1f2 d5d2 34. f2f3 d2b2 35. b7c5 d7d6 36. c5b7 d6e5 37. b7c5 e5d6 38. c5b7 d6e5 39. b7c5 b2a2 40. e4h7 a2a3 41. f3e2 a3a2 42. e2f3 a2a3 43. c5d3 e5d4 44. f3e2 a3b3 45. h2h4 b6d7 46. h7f5 d7e5 47. d3e5 b3e3 48. e2d2 e3e5 49. g2g4 e5b5 50. h4h5 b5b2 51. f5c2 b2b6 52. c2f5 b6b2 53. f5c2 b2b6 54. c2f5 b6f6 55. f5d3 a6a5 56. g4g5 f6f2 57. d3e2 a5a4 58. h5h6 f2h2 59. g5g6 h2h6 60. e2b5 h6g6 61. b5a4 g6g2 62. d2d1 d4d5 63. a4b3 d5d4 64. b3a4 d4d5 65. a4b3 d5d4 66. b3a4 1/2-1/2
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "4"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "0-1"]
+[Opening "Najdorf"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "164"]
+
+1. e2e4 c7c5 2. g1f3 d7d6 3. d2d4 c5d4 4. f3d4 g8f6 5. b1c3 a7a6 6. c1e3 e7e5 7. d4f5 b8c6 8. f1c4 f6e4 9. f5g7 e8e7 10. c3e4 f8g7 11. e1g1 c8f5 12. e3g5 f7f6 13. e4g3 f5c2 14. g5f6 g7f6 15. d1c2 d6d5 16. g3f5 e7f8 17. a1d1 d5d4 18. f2f4 c6b4 19. c2b3 d8b6 20. f4e5 d4d3 21. f1f2 f6e5 22. c4d3 a8d8 23. a2a3 b4d5 24. f5d6 f8e7 25. b3b6 d5b6 26. d6b7 d8d5 27. d1d2 e5d4 28. d2e2 e7d7 29. d3e4 h8c8 30. g1f1 c8c1 31. e2e1 c1e1 32. f1e1 d4f2 33. e1f2 d5d2 34. f2f3 d2b2 35. b7c5 d7d6 36. c5b7 d6e5 37. b7c5 e5d6 38. c5b7 d6e5 39. b7c5 b2a2 40. e4h7 a2a3 41. f3e2 a3a2 42. e2f3 a2a3 43. c5d3 e5d4 44. f3e2 a3a2 45. e2f3 a2d2 46. d3b4 b6d5 47. b4d5 d4d5 48. f3e3 d2b2 49. h7e4 d5e5 50. e3d3 a6a5 51. d3c3 b2f2 52. c3d3 a5a4 53. d3e3 a4a3 54. e4d5 e5d5 55. e3f2 a3a2 56. h2h4 a2a1q 57. g2g4 a1d1 58. f2g3 d1e1 59. g3h3 e1e3 60. h3g2 e3f4 61. h4h5 f4g4 62. g2f2 g4h5 63. f2e3 h5d1 64. e3f4 d1d3 65. f4g5 d3f3 66. g5g6 d5e5 67. g6g5 e5d5 68. g5g6 d5e5 69. g6g5 f3f4 70. g5g6 f4f5 71. g6g7 f5f6 72. g7h7 e5d5 73. h7g8 d5c6 74. g8h7 c6d5 75. h7g8 d5c6 76. g8h7 c6d6 77. h7g8 d6c7 78. g8h7 f6g5 79. h7h8 c7d6 80. h8h7 d6e5 81. h7h8 e5f6 82. h8h7 g5g7 0-1
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "5"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "0-1"]
+[Opening "Scotch"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "136"]
+
+1. e2e4 e7e5 2. g1f3 b8c6 3. d2d4 e5d4 4. f3d4 f8c5 5. c1e3 d8f6 6. d4c6 c5e3 7. f2e3 f6c6 8. b1c3 g8f6 9. f1b5 c6c5 10. d1d4 c5b6 11. e1g1 e8g8 12. e4e5 c7c5 13. d4a4 f6e8 14. c3d5 b6e6 15. a4e4 e8d6 16. d5f6 g7f6 17. e4d3 f6e5 18. e3e4 d6b5 19. d3b5 d7d5 20. e4d5 e6d5 21. f1d1 d5c6 22. b5c6 b7c6 23. d1e1 f8e8 24. a1d1 c8f5 25. d1d2 e5e4 26. d2f2 f5g6 27. f2e2 a8b8 28. c2c4 b8b4 29. b2b3 g8g7 30. g1f2 g7f6 31. e2d2 f6e6 32. e1d1 b4b6 33. d2d7 b6a6 34. d1d6 e6f5 35. a2a4 e8b8 36. g2g4 f5g4 37. d7c7 b8b3 38. c7c6 e4e3 39. f2e2 a6a4 40. h2h3 g4g3 41. c6c5 a4a2 42. e2e1 b3b1 43. d6d1 b1d1 44. e1d1 e3e2 45. d1e1 g3h3 46. c5e5 a2c2 47. e5e2 c2c4 48. e1f2 a7a5 49. e2e7 a5a4 50. f2f3 a4a3 51. e7a7 c4c3 52. f3f4 h7h5 53. f4e5 h5h4 54. e5d4 c3g3 55. d4d5 g6b1 56. d5e5 f7f5 57. e5d5 a3a2 58. d5e5 h3g2 59. a7a8 h4h3 60. a8a2 b1a2 61. e5f5 g2f3 62. f5e5 h3h2 63. e5d4 g3g4 64. d4d3 a2d5 65. d3c2 f3e4 66. c2d2 e4d4 67. d2c1 g4g2 68. c1b1 h2h1q 0-1
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "6"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "0-1"]
+[Opening "Scotch"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "146"]
+
+1. e2e4 e7e5 2. g1f3 b8c6 3. d2d4 e5d4 4. f3d4 f8c5 5. c1e3 d8f6 6. d4c6 c5e3 7. f2e3 f6c6 8. b1c3 g8f6 9. f1b5 c6c5 10. d1d4 c5b6 11. e1g1 e8g8 12. e4e5 c7c5 13. d4a4 f6e8 14. c3d5 b6e6 15. a4e4 e8d6 16. d5f6 g7f6 17. e4d3 f6e5 18. e3e4 d6b5 19. d3b5 d7d5 20. e4d5 e6d5 21. f1d1 d5c6 22. b5c6 b7c6 23. d1e1 f8e8 24. a1d1 a8b8 25. b2b3 c8f5 26. d1d2 e5e4 27. d2d6 b8c8 28. e1f1 e8e5 29. d6f6 f5e6 30. f1d1 e4e3 31. f6f3 e3e2 32. f3g3 g8f8 33. d1e1 c5c4 34. b3b4 c8d8 35. g1f2 d8d2 36. g3e3 e5f5 37. f2g1 c6c5 38. b4b5 f5f1 39. e1f1 e2f1q 40. g1f1 d2c2 41. e3e2 c2c3 42. f1f2 f8e7 43. e2e3 c3e3 44. f2e3 e7d6 45. e3d2 d6d5 46. d2c3 e6f5 47. h2h3 f5e4 48. g2g3 e4g2 49. h3h4 g2f3 50. a2a4 f3e4 51. a4a5 h7h6 52. b5b6 a7b6 53. a5b6 d5c6 54. c3c4 c6b6 55. c4b3 b6c6 56. b3c4 h6h5 57. c4c3 c6d5 58. c3d2 d5d4 59. d2e2 c5c4 60. e2d2 c4c3 61. d2e2 c3c2 62. e2d2 f7f5 63. d2c1 d4d3 64. c1b2 d3d2 65. b2b3 c2c1q 66. b3b4 c1c3 67. b4b5 c3g3 68. b5b4 f5f4 69. b4c4 g3f2 70. c4b4 d2d3 71. b4a4 d3c4 72. a4a3 f4f3 73. a3a4 f2a7 0-1
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "7"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "0-1"]
+[Opening "Petroff"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "124"]
+
+1. e2e4 e7e5 2. g1f3 g8f6 3. f3e5 d7d6 4. e5f3 f6e4 5. d2d3 e4f6 6. d1e2 f8e7 7. b1c3 b8c6 8. d3d4 e8g8 9. d4d5 c6b4 10. e2d2 f8e8 11. a2a3 e7f8 12. f1e2 b4a6 13. e1g1 a6c5 14. f1e1 c8f5 15. f3d4 f6e4 16. d2e3 f5g6 17. e2b5 e8e7 18. c3e4 e7e4 19. e3d2 d8f6 20. e1e4 c5e4 21. d2e3 f8e7 22. b5d3 f6e5 23. d3c4 e7g5 24. e3d3 e4f2 25. d3c3 f2d1 26. d4f3 e5c3 27. b2c3 g5c1 28. a1c1 d1c3 29. f3g5 b7b5 30. c4f1 a8b8 31. a3a4 b5a4 32. g5f3 c3d5 33. f1c4 d5f4 34. c4d3 g6d3 35. f3d4 d3e4 36. g2g3 f4e6 37. d4e6 f7e6 38. c1e1 d6d5 39. g3g4 b8b2 40. e1a1 e4c2 41. g1f2 c2b3 42. f2g3 e6e5 43. h2h3 g8f7 44. a1c1 b3c2 45. c1f1 f7e6 46. g3f3 a4a3 47. f3e3 d5d4 48. e3f3 a3a2 49. f1a1 e5e4 50. f3f4 c2d3 51. g4g5 e4e3 52. a1c1 e3e2 53. c1e1 d3b1 54. e1e2 b2e2 55. f4f3 e2b2 56. f3g4 a2a1q 57. g4f4 d4d3 58. g5g6 h7g6 59. f4f3 d3d2 60. f3e2 d2d1q 61. e2e3 g6g5 62. h3h4 a1a3 0-1
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "8"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "0-1"]
+[Opening "Petroff"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "232"]
+
+1. e2e4 e7e5 2. g1f3 g8f6 3. f3e5 d7d6 4. e5f3 f6e4 5. d2d3 e4f6 6. d1e2 f8e7 7. b1c3 b8c6 8. d3d4 e8g8 9. d4d5 c6b4 10. e2d2 f8e8 11. f1c4 c8f5 12. f3d4 e7f8 13. e1f1 f5g6 14. f1g1 f8e7 15. c4b3 d8d7 16. d2e3 a8d8 17. c1d2 a7a6 18. a1e1 d7g4 19. e3f4 h7h6 20. d2e3 g4f4 21. e3f4 c7c6 22. d5c6 b4c6 23. d4c6 b7c6 24. b3a4 d8c8 25. a4b3 d6d5 26. f4e5 e7d6 27. f2f4 d6c5 28. g1f1 f6d7 29. c3a4 c5b4 30. e5c3 b4d6 31. c3d2 e8e1 32. f1e1 c8e8 33. e1f2 d5d4 34. h1e1 e8e1 35. f2e1 c6c5 36. e1e2 c5c4 37. b3c4 g6c2 38. b2b3 c2e4 39. e2f2 e4b7 40. c4d3 d7f6 41. d2c1 f6g4 42. f2g1 g4e3 43. g2g3 e3d5 44. c1b2 d5b4 45. d3c4 d4d3 46. b2c3 b7e4 47. c3b4 d6b4 48. c4a6 d3d2 49. a4b2 e4f3 50. g1f2 d2d1q 51. b2d1 f3d1 52. f2e3 b4c5 53. e3e4 c5g1 54. h2h3 d1c2 55. e4f3 c2g6 56. b3b4 g1d4 57. g3g4 h6h5 58. f4f5 h5g4 59. h3g4 g6h7 60. b4b5 d4c5 61. f3e4 g8f8 62. e4d5 c5e3 63. a2a4 f8e7 64. a6b7 e3b6 65. d5c6 b6e3 66. c6d5 e3b6 67. d5c6 b6d4 68. c6d5 d4c3 69. b5b6 c3a5 70. d5c5 a5d2 71. c5d4 e7d6 72. b7f3 d2b4 73. b6b7 d6c7 74. d4c4 b4a5 75. c4d4 a5b6 76. d4c4 h7g8 77. f3e4 g8h7 78. c4d3 h7g8 79. g4g5 g8h7 80. g5g6 f7g6 81. f5g6 h7g8 82. e4f3 g8e6 83. d3e4 e6b3 84. a4a5 b3c2 85. e4f4 b6a5 86. f4g5 a5d2 87. g5h5 c2d3 88. h5g4 d3a6 89. g4f5 d2c3 90. f3d5 c7b8 91. f5e4 a6b7 92. d5b7 b8b7 93. e4d5 b7c7 94. d5c4 c3e5 95. c4d5 e5b2 96. d5c5 c7d7 97. c5d5 d7e7 98. d5e4 e7f6 99. e4f3 f6g6 100. f3e4 g6f6 101. e4d5 g7g5 102. d5e4 b2e5 103. e4f3 f6f5 104. f3e3 g5g4 105. e3e2 f5e4 106. e2f2 g4g3 107. f2g2 e5d6 108. g2f1 e4f3 109. f1e1 g3g2 110. e1d2 g2g1q 111. d2c3 g1e3 112. c3b2 e3d3 113. b2a1 d3b5 114. a1a2 f3e4 115. a2a1 d6a3 116. a1a2 b5b2 0-1
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "9"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "1-0"]
+[Opening "Grunfeld"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "153"]
+
+1. d2d4 g8f6 2. c2c4 g7g6 3. b1c3 d7d5 4. c4d5 f6d5 5. c3d5 d8d5 6. g1f3 b8c6 7. c1f4 f8g7 8. e2e3 d5a5 9. d1d2 a5d2 10. e1d2 e8d7 11. d4d5 c6b4 12. f3e5 d7e8 13. f1b5 e8f8 14. e3e4 e7e6 15. a2a3 g6g5 16. f4g3 f7f6 17. e5f3 g5g4 18. f3d4 e6e5 19. d4e6 c8e6 20. d5e6 c7c6 21. b5c4 b7b5 22. c4b5 c6b5 23. a3b4 f8e7 24. a1a6 a8d8 25. d2e2 h8g8 26. h1c1 d8d6 27. c1c6 d6c6 28. a6c6 h7h6 29. e2e3 h6h5 30. e3e2 g7h6 31. e2d3 g8d8 32. d3c3 d8d4 33. h2h3 g4h3 34. g2h3 d4e4 35. h3h4 e4d4 36. c3b3 h6d2 37. b3c2 d2b4 38. c6a6 b4d6 39. a6a7 e7e6 40. a7h7 d4c4 41. c2b1 b5b4 42. h7h5 e5e4 43. g3d6 e6d6 44. h5b5 d6d7 45. b1a2 e4e3 46. f2e3 c4h4 47. a2b3 h4h3 48. b5b4 h3e3 49. b3c4 e3e4 50. c4c5 f6f5 51. b4e4 f5e4 52. c5d4 d7d6 53. b2b3 e4e3 54. d4e3 d6c5 55. e3d2 c5b5 56. d2c3 b5c5 57. b3b4 c5d5 58. c3d3 d5e5 59. d3c4 e5e6 60. c4c5 e6d7 61. c5b6 d7d6 62. b4b5 d6d7 63. b6a7 d7d6 64. b5b6 d6d5 65. b6b7 d5c5 66. b7b8q c5d4 67. a7b6 d4e4 68. b6c5 e4f5 69. c5d4 f5g4 70. b8e5 g4h4 71. e5f4 h4h5 72. f4f6 h5g4 73. d4e4 g4g3 74. f6f4 g3h3 75. f4g5 h3h2 76. e4f3 h2h3 77. g5h6 1-0
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "10"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "1/2-1/2"]
+[Opening "Grunfeld"]
+[TimeControl "0.3"]
+[Termination "insufficient material"]
+[PlyCount "114"]
+
+1. d2d4 g8f6 2. c2c4 g7g6 3. b1c3 d7d5 4. c4d5 f6d5 5. c3d5 d8d5 6. g1f3 b8c6 7. c1f4 f8g7 8. e2e3 d5a5 9. d1d2 a5d2 10. e1d2 e8d7 11. d4d5 c6b4 12. f3e5 d7e8 13. f1b5 e8f8 14. e3e4 e7e6 15. a2a3 g6g5 16. f4g3 f7f6 17. e5f3 g5g4 18. f3d4 e6e5 19. d4e6 c8e6 20. d5e6 c7c6 21. b5c4 b7b5 22. c4b5 c6b5 23. a3b4 f8e7 24. a1a6 a8d8 25. d2e2 h8g8 26. h1c1 d8d6 27. c1c6 d6c6 28. a6c6 h7h6 29. e2e3 h6h5 30. e3e2 g7h6 31. e2d3 g8d8 32. d3c3 d8d4 33. h2h3 g4h3 34. g2h3 d4e4 35. h3h4 e4d4 36. c3b3 h6d2 37. b3c2 d2b4 38. c6a6 b4d6 39. a6a7 e7e6 40. a7h7 d4c4 41. c2b1 b5b4 42. h7h5 e5e4 43. g3d6 e6d6 44. h5b5 d6d7 45. b1a2 e4e3 46. f2e3 c4h4 47. a2b3 h4h3 48. b5b4 h3e3 49. b3c4 e3e4 50. c4c5 e4b4 51. c5b4 f6f5 52. b4c5 d7e6 53. c5d4 e6d6 54. b2b3 f5f4 55. d4e4 d6c5 56. e4f4 c5b4 57. f4e5 b4b3 1/2-1/2
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "11"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "1/2-1/2"]
+[Opening "Sicilian"]
+[TimeControl "0.3"]
+[Termination "threefold repetition"]
+[PlyCount "55"]
+
+1. e2e4 c7c5 2. g1f3 d7d6 3. d2d4 c5d4 4. f3d4 g8f6 5. b1c3 e7e5 6. f1b5 c8d7 7. b5d7 b8d7 8. d4f5 d7c5 9. c1g5 h7h6 10. g5f6 d8f6 11. e1g1 c5e4 12. f5g7 f6g7 13. c3e4 h8g8 14. d1f3 e8c8 15. e4f6 g8h8 16. a1d1 c8b8 17. f1e1 f8e7 18. f6d5 h8e8 19. d5e7 e8e7 20. f3d5 e7e8 21. d5c4 d8c8 22. c4b3 e8g8 23. b3d5 c8c2 24. d5d6 b8c8 25. d6d7 c8b8 26. d7d6 b8c8 27. d6d7 c8b8 28. d7d6 1/2-1/2
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "12"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "1/2-1/2"]
+[Opening "Sicilian"]
+[TimeControl "0.3"]
+[Termination "threefold repetition"]
+[PlyCount "55"]
+
+1. e2e4 c7c5 2. g1f3 d7d6 3. d2d4 c5d4 4. f3d4 g8f6 5. b1c3 e7e5 6. f1b5 c8d7 7. b5d7 b8d7 8. d4f5 d7c5 9. c1g5 h7h6 10. g5f6 d8f6 11. e1g1 c5e4 12. f5g7 f6g7 13. c3e4 h8g8 14. d1f3 e8c8 15. e4f6 g8h8 16. a1d1 c8b8 17. f1e1 f8e7 18. f6d5 h8e8 19. d5e7 e8e7 20. f3d5 e7e8 21. d5c4 d8c8 22. c4b3 e8g8 23. b3d5 c8c2 24. d5d6 b8c8 25. d6d7 c8b8 26. d7d6 b8c8 27. d6d7 c8b8 28. d7d6 1/2-1/2
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "13"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "1/2-1/2"]
+[Opening "King's Indian"]
+[TimeControl "0.3"]
+[Termination "threefold repetition"]
+[PlyCount "22"]
+
+1. d2d4 g8f6 2. c2c4 g7g6 3. b1c3 f8g7 4. e2e4 d7d6 5. g1f3 b8c6 6. d4d5 c6e5 7. c1f4 c8g4 8. d1a4 g4d7 9. a4d1 d7g4 10. d1a4 g4d7 11. a4d1 d7g4 1/2-1/2
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "14"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "1/2-1/2"]
+[Opening "King's Indian"]
+[TimeControl "0.3"]
+[Termination "threefold repetition"]
+[PlyCount "22"]
+
+1. d2d4 g8f6 2. c2c4 g7g6 3. b1c3 f8g7 4. e2e4 d7d6 5. g1f3 b8c6 6. d4d5 c6e5 7. c1f4 c8g4 8. d1a4 g4d7 9. a4d1 d7g4 10. d1a4 g4d7 11. a4d1 d7g4 1/2-1/2
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "15"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "1-0"]
+[Opening "Bird"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "159"]
+
+1. f2f4 d7d5 2. g1f3 g8f6 3. e2e3 g7g6 4. b1c3 b8c6 5. d2d4 e7e6 6. f1d3 c6b4 7. d3b5 c7c6 8. b5e2 f6e4 9. c3e4 d5e4 10. f3e5 d8d5 11. e2c4 d5d6 12. e1g1 c6c5 13. a2a3 b4d5 14. f1e1 f8g7 15. c1d2 e8g8 16. d1e2 f8d8 17. d2a5 d8e8 18. a5d2 c5d4 19. e3d4 g7e5 20. f4e5 d6c7 21. c4b5 c8d7 22. b5d7 c7d7 23. e2e4 d7b5 24. a1b1 a8c8 25. d2e3 e8d8 26. e3g5 d8d7 27. e1f1 b5c6 28. b1c1 c6b6 29. c2c4 d5c7 30. c4c5 b6b2 31. c1b1 d7d4 32. e4e3 c7d5 33. b1b2 d5e3 34. g5e3 d4d7 35. f1b1 c8c7 36. g1f2 g8f8 37. b2d2 d7d2 38. e3d2 a7a6 39. d2f4 f8e7 40. f2e3 e7d7 41. b1b6 d7c8 42. e3d4 c7d7 43. b6d6 c8d8 44. d4e4 d8c7 45. f4e3 d7e7 46. e3f4 e7e8 47. f4e3 e8b8 48. d6d4 b8c8 49. d4d6 c8e8 50. e3f4 e8e7 51. f4e3 e7e8 52. h2h3 e8b8 53. d6d1 b8a8 54. d1f1 a8f8 55. e3h6 f8d8 56. f1f7 d8d7 57. f7f6 d7d5 58. f6e6 d5d7 59. e6d6 d7f7 60. e5e6 f7e7 61. h6g5 e7e8 62. e4d4 e8h8 63. e6e7 b7b6 64. d6b6 a6a5 65. b6a6 h8e8 66. a6a5 c7d7 67. d4d5 d7c7 68. a5a7 c7b8 69. a7d7 h7h6 70. g5f6 e8e7 71. f6e7 g6g5 72. c5c6 b8c8 73. g2g4 c8b8 74. d7d6 b8a7 75. d6h6 a7b6 76. d5d6 b6a7 77. c6c7 a7a8 78. d6d7 a8a7 79. e7c5 a7b7 80. c7c8q 1-0
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "16"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "1-0"]
+[Opening "Bird"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "95"]
+
+1. f2f4 d7d5 2. g1f3 g8f6 3. e2e3 g7g6 4. b1c3 b8c6 5. d2d4 e7e6 6. f1d3 c6b4 7. d3b5 c7c6 8. b5e2 f8d6 9. e1g1 e8g8 10. f3e5 d8c7 11. a2a3 c7a5 12. c1d2 b4a6 13. e3e4 d6e5 14. f4e5 a5b6 15. f1f6 b6d4 16. f6f2 d5e4 17. d2f4 d4d1 18. a1d1 a6c5 19. d1d4 c8d7 20. b2b4 e4e3 21. f4e3 a8d8 22. b4c5 d7c8 23. c3e4 d8d4 24. e4f6 g8g7 25. e3d4 f8d8 26. d4c3 a7a6 27. e2d3 c8d7 28. c3a5 d8e8 29. f6d7 e8e7 30. d7f6 h7h6 31. a5d8 g7f8 32. d8e7 f8e7 33. f6g8 e7d7 34. f2f7 d7c8 35. d3g6 h6h5 36. g6h5 c8b8 37. h5g4 b8c8 38. g8f6 c8b8 39. g4e6 a6a5 40. g1f2 a5a4 41. h2h4 b8a7 42. e6c8 a7a6 43. e5e6 a6b5 44. e6e7 b5c5 45. c8b7 c5d4 46. e7e8q c6c5 47. e8e3 d4c4 48. b7a6 1-0
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "17"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "1-0"]
+[Opening "London"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "85"]
+
+1. d2d4 d7d5 2. c1f4 g8f6 3. e2e3 c7c5 4. d4c5 d8a5 5. b1c3 a5c5 6. g1f3 b8c6 7. f1d3 c8e6 8. e1g1 e8c8 9. f1e1 d8e8 10. e3e4 d5d4 11. c3b5 a7a6 12. b5c7 e8d8 13. c7e6 f7e6 14. e4e5 f6d5 15. f4g3 c8b8 16. d1e2 c5b6 17. a1b1 d8c8 18. e1d1 c8c7 19. f3g5 c6b4 20. d3h7 h8h7 21. g5h7 c7c8 22. e2f3 b6d8 23. h7f8 d8f8 24. f3f8 c8f8 25. d1d4 b4c2 26. d4g4 f8f7 27. a2a3 f7f8 28. b1c1 f8c8 29. h2h4 g7g6 30. g1h2 c8c6 31. g4g6 c6c4 32. c1d1 c4d4 33. d1d4 c2d4 34. h4h5 d4f5 35. h5h6 f5g3 36. h2g3 d5f6 37. e5f6 e7f6 38. h6h7 b8c7 39. h7h8q e6e5 40. h8f6 c7b8 41. f6b6 b8c8 42. g6g7 a6a5 43. b6c7 1-0
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "18"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "1-0"]
+[Opening "London"]
+[TimeControl "0.3"]
+[Termination "checkmate"]
+[PlyCount "99"]
+
+1. d2d4 d7d5 2. c1f4 g8f6 3. e2e3 c7c5 4. d4c5 d8a5 5. b1c3 a5c5 6. g1f3 b8c6 7. f1d3 c6b4 8. e1g1 b4d3 9. d1d3 c8e6 10. f3d4 e6g4 11. h2h3 g4d7 12. a1d1 c5b4 13. d4f3 e8c8 14. c3d5 b4b2 15. f4c7 f6d5 16. c7d8 d5f6 17. d8a5 b2a2 18. a5c3 a2e6 19. f3g5 e6d6 20. d3e2 f6d5 21. g5f7 d6g6 22. e2c4 d7c6 23. f7h8 g6g2 24. g1g2 d5e3 25. g2g1 e3c4 26. h8f7 c6d7 27. f7g5 d7f5 28. d1d4 c4e5 29. d4f4 e7e6 30. g5e6 f5e6 31. f4f8 c8d7 32. c3e5 g7g5 33. f1d1 d7e7 34. f8b8 e6h3 35. b8b7 e7e6 36. e5g3 h7h5 37. d1e1 e6f6 38. g3e5 f6e6 39. e5g3 e6f6 40. g3e5 f6e6 41. e5c3 e6d5 42. e1e5 d5c6 43. b7a7 h5h4 44. e5g5 h3e6 45. a7a6 c6b7 46. a6e6 b7c8 47. e6h6 h4h3 48. g5g7 h3h2 49. h6h2 c8b8 50. h2h8 1-0
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "19"]
+[White "v3"]
+[Black "rev:53cfbb3"]
+[Result "1/2-1/2"]
+[Opening "QGA"]
+[TimeControl "0.3"]
+[Termination "threefold repetition"]
+[PlyCount "72"]
+
+1. d2d4 d7d5 2. c2c4 d5c4 3. g1f3 g8f6 4. e2e3 e7e6 5. b1c3 b8c6 6. f1c4 f6d5 7. e1g1 d5c3 8. b2c3 f8d6 9. e3e4 e8g8 10. e4e5 d6e7 11. a1b1 d8d7 12. c1e3 f8d8 13. d1c2 a8b8 14. f1e1 b8a8 15. c4b3 a8b8 16. c3c4 e7b4 17. e1d1 b8a8 18. c4c5 a8b8 19. b3c4 b8a8 20. c4b3 a8b8 21. b3c4 b8a8 22. c4d3 h7h6 23. d3c4 a8b8 24. c4b3 b8a8 25. b3c4 a8b8 26. c4b3 b8a8 27. e3f4 a8b8 28. f4g3 b8a8 29. b3c4 a8b8 30. c4b3 d7e8 31. b3c4 c8d7 32. c4b3 e8e7 33. b3c4 b8a8 34. c4b3 a8b8 35. b3c4 b8a8 36. c4b3 a8b8 1/2-1/2
+
+[Event "chess-engine match"]
+[Site "local"]
+[Round "20"]
+[White "rev:53cfbb3"]
+[Black "v3"]
+[Result "1/2-1/2"]
+[Opening "QGA"]
+[TimeControl "0.3"]
+[Termination "threefold repetition"]
+[PlyCount "58"]
+
+1. d2d4 d7d5 2. c2c4 d5c4 3. g1f3 g8f6 4. e2e3 e7e6 5. b1c3 b8c6 6. f1c4 f6d5 7. e1g1 d5c3 8. b2c3 f8d6 9. e3e4 e8g8 10. e4e5 d6e7 11. a1b1 d8d7 12. c1e3 f8d8 13. d1c2 a8b8 14. f1e1 b8a8 15. c4b3 a8b8 16. c3c4 e7b4 17. e1d1 b8a8 18. c4c5 a8b8 19. b3c4 b8a8 20. c4b3 a8b8 21. b3c4 b8a8 22. c4d3 h7h6 23. d3e4 a7a5 24. e4d3 d7d5 25. d3c4 d5d7 26. c4b3 a8b8 27. b3c4 b8a8 28. c4b3 a8b8 29. b3c4 b8a8 1/2-1/2
+

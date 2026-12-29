@@ -9,6 +9,7 @@ and counted separately as "adjudicated".
 
     python -B tools/match.py --movetime 0.3                # v2 vs v1, all openings
     python -B tools/match.py --movetime 0.3 --openings 4 --json out.json
+    python -B tools/match.py --movetime 0.3 --games 20 --seed 1 --workers 4
 
 Reported: wins/draws/losses from the first engine's point of view, errors
 (illegal or missing moves; the offending side loses), the score and an Elo
@@ -20,6 +21,7 @@ results depend on the machine.
 import argparse
 import json
 import math
+import multiprocessing
 import os
 import platform
 import subprocess
@@ -36,30 +38,41 @@ from rules import game_result  # noqa: E402
 
 ADAPTER = os.path.join(ROOT, "tools", "engine_adapter.py")
 ENGINES = {
-    "v2": ("v2", ROOT),
+    "v3": ("v3", ROOT),
+    "v2": ("v2", os.path.join(ROOT, "baseline", "v2")),
     "v1": ("v1", os.path.join(ROOT, "baseline", "v1")),
 }
 
 
+_RESOLVED = {}
+
+
 def resolve_engine(spec):
-    """'v2' (working tree), 'v1' (frozen original) or 'rev:<commit>': any
-    committed v2 version, extracted with git archive into a temporary
-    directory so it can be played against the working tree.
+    """'v3' (working tree), 'v2' (frozen v2), 'v1' (frozen original),
+    'rev:<commit>', 'uci:<engine>' or 'ext:<path-to-uci-binary>'.
 
     Any of these may be followed by '|module.NAME=value' overrides, e.g.
     'rev:abc123|evaluate.USE_MOBILITY=False', for ablation tests. Returns
     (kind, directory, overrides)."""
+    if spec in _RESOLVED:
+        return _RESOLVED[spec]
     base, *overrides = spec.split("|")
     kind, directory = _resolve_base(base)
-    return kind, directory, overrides
+    _RESOLVED[spec] = (kind, directory, overrides)
+    return _RESOLVED[spec]
 
 
 def _resolve_base(spec):
     if spec.startswith("uci:"):
-        # The real UCI front end (uci.py) of a version: "uci:v2" for the
-        # working tree or "uci:rev:<commit>".
+        # The real UCI front end (uci.py) of a version: "uci:v3" for the
+        # working tree, "uci:v2" for frozen v2, or "uci:rev:<commit>".
         _, directory = _resolve_base(spec[4:])
         return ("uci", directory)
+    if spec.startswith("ext:"):
+        path = spec[4:]
+        if not os.path.isfile(path) and not os.path.isfile(os.path.abspath(path)):
+            raise SystemExit("external engine not found: %s" % path)
+        return ("ext", os.path.abspath(path))
     if spec in ENGINES:
         return ENGINES[spec]
     if spec.startswith("rev:"):
@@ -68,8 +81,8 @@ def _resolve_base(spec):
         archive = subprocess.run(["git", "archive", rev], cwd=ROOT, capture_output=True,
                                  check=True).stdout
         subprocess.run(["tar", "-x", "-C", directory], input=archive, check=True)
-        return ("v2", directory)
-    raise SystemExit("unknown engine %r (use v1, v2 or rev:<commit>)" % spec)
+        return ("v3", directory)
+    raise SystemExit("unknown engine %r (use v3, v2, v1, rev:<commit>, uci:<engine> or ext:<path>)" % spec)
 
 # Fixed, well-known opening lines (UCI moves from the start position). They
 # only give the games different starting points; neither engine uses a book.
@@ -113,20 +126,26 @@ class Engine:
     def __init__(self, name):
         kind, directory, overrides = resolve_engine(name)
         self.name = name
+        cwd = directory
         if kind == "uci":
             if overrides:
                 raise SystemExit("overrides are not supported for uci: engines")
             command = [sys.executable, "-B", os.path.join(directory, "uci.py")]
+        elif kind == "ext":
+            if overrides:
+                raise SystemExit("overrides are not supported for ext: engines")
+            command = [directory]
+            cwd = ROOT
         else:
             command = [sys.executable, "-B", ADAPTER, "--kind", kind, "--dir", directory]
             for override in overrides:
                 command += ["--set", override]
         self.proc = subprocess.Popen(
             command,
-            cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL, text=True, bufsize=1)
         self.fallbacks = 0
-        if kind == "uci":
+        if kind in ("uci", "ext"):
             self.send("uci")
             self._wait_for("uciok")
             self.send("isready")
@@ -166,6 +185,39 @@ class Engine:
             self.proc.wait(timeout=5)
         except Exception:
             self.proc.kill()
+
+
+def play_pair(job):
+    """Play one opening twice, with each engine as White.
+
+    Each call starts its own engine processes, so independent pairs can run
+    in separate workers. The opening line is fixed by the match seed before
+    any worker starts.
+    """
+    pair_index, name, line, first, second, movetime, max_plies = job
+    engines = {first: Engine(first), second: Engine(second)}
+    pair_id = "%s#%d" % (name, pair_index)
+    results = []
+    try:
+        for white_name in (first, second):
+            black_name = second if white_name == first else first
+            score, reason, moves, think = play_game(
+                engines[white_name], engines[black_name], line.split(),
+                movetime, max_plies)
+            wp = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[score]
+            points = {white_name: wp, black_name: 1 - wp}
+            results.append({
+                "opening": name, "pair_id": pair_id,
+                "white": white_name, "black": black_name,
+                "result": score, "reason": reason, "plies": len(moves),
+                "points": points, "moves": " ".join(moves),
+                "avg_think_s": {k: (sum(v) / len(v) if v else 0.0) for k, v in think.items()},
+            })
+    finally:
+        for engine in engines.values():
+            engine.close()
+    fallbacks = {key: engine.fallbacks for key, engine in engines.items()}
+    return pair_index, results, fallbacks
 
 
 def play_game(white, black, opening_moves, movetime, max_plies):
@@ -216,6 +268,43 @@ def score_interval(score, n, z=1.96):
     return max(centre - half, 0.0), min(centre + half, 1.0)
 
 
+def pair_point_sums(results, first):
+    """Points scored by `first` in each colour-reversed opening pair."""
+    pairs = {}
+    for result in results:
+        key = result.get("pair_id") or result.get("opening")
+        if key is None:
+            continue
+        pairs.setdefault(key, []).append(result["points"][first])
+    return [sum(points) for points in pairs.values() if len(points) == 2]
+
+
+def pentanomial_counts(pair_sums):
+    """Counts of pair totals 0, 0.5, 1, 1.5, 2 (LL, LD/DL, DD/WL, WD/DW, WW)."""
+    buckets = {0.0: 0, 0.5: 0, 1.0: 0, 1.5: 0, 2.0: 0}
+    for total in pair_sums:
+        buckets[total] = buckets.get(total, 0) + 1
+    return [buckets[0.0], buckets[0.5], buckets[1.0], buckets[1.5], buckets[2.0]]
+
+
+def pair_score_interval(pair_sums, z=1.96):
+    """95% normal interval on the mean pair score in [0, 1].
+
+    Games that share an opening are dependent, so the sample size is the
+    number of pairs, not the number of games.
+    """
+    n = len(pair_sums)
+    if n == 0:
+        return 0.5, 0.0, 1.0
+    scores = [total / 2.0 for total in pair_sums]
+    mean = sum(scores) / n
+    if n == 1:
+        return mean, 0.0, 1.0
+    var = sum((s - mean) ** 2 for s in scores) / (n - 1)
+    half = z * math.sqrt(var / n)
+    return mean, max(mean - half, 0.0), min(mean + half, 1.0)
+
+
 def summarise(results, first):
     w = sum(1 for r in results if r["points"][first] == 1)
     d = sum(1 for r in results if r["points"][first] == 0.5)
@@ -223,67 +312,153 @@ def summarise(results, first):
     n = len(results)
     score = (w + d / 2) / n if n else 0.5
     lo, hi = score_interval(score, n)
+    pairs = pair_point_sums(results, first)
+    pair_mean, pair_lo, pair_hi = pair_score_interval(pairs)
     return {"games": n, "wins": w, "draws": d, "losses": l, "score": score,
             "score_95ci": [lo, hi],
             "elo": elo_from_score(score), "elo_95ci": [elo_from_score(lo), elo_from_score(hi)],
+            "pairs": len(pairs),
+            "pentanomial": pentanomial_counts(pairs),
+            "pair_score": pair_mean,
+            "pair_score_95ci": [pair_lo, pair_hi],
+            "pair_elo": elo_from_score(pair_mean),
+            "pair_elo_95ci": [elo_from_score(pair_lo), elo_from_score(pair_hi)],
             "errors": sum(1 for r in results if r["reason"].startswith("error")),
             "adjudicated": sum(1 for r in results if r["reason"].startswith("adjudicated"))}
 
 
+def load_openings(path, count, seed):
+    if path:
+        openings = []
+        with open(path) as f:
+            for raw in f:
+                line = raw.strip()
+                if not line or line.startswith("#"):
+                    continue
+                if ":" in line:
+                    name, moves = line.split(":", 1)
+                    openings.append((name.strip(), moves.strip()))
+                else:
+                    openings.append(("opening-%d" % (len(openings) + 1), line))
+    else:
+        openings = list(OPENINGS)
+    if seed is not None:
+        rng = __import__("random").Random(seed)
+        rng.shuffle(openings)
+    if count is not None:
+        openings = openings[:count]
+    return openings
+
+
+def write_pgn(path, results, first, second, movetime):
+    with open(path, "w") as f:
+        for i, game in enumerate(results, 1):
+            f.write('[Event "chess-engine match"]\n')
+            f.write('[Site "local"]\n')
+            f.write('[Round "%d"]\n' % i)
+            f.write('[White "%s"]\n' % game["white"])
+            f.write('[Black "%s"]\n' % game["black"])
+            f.write('[Result "%s"]\n' % game["result"])
+            f.write('[Opening "%s"]\n' % game["opening"])
+            f.write('[TimeControl "%s"]\n' % movetime)
+            f.write('[Termination "%s"]\n' % game["reason"])
+            f.write('[PlyCount "%d"]\n\n' % game["plies"])
+            tokens = game["moves"].split()
+            line = []
+            for n, uci in enumerate(tokens):
+                if n % 2 == 0:
+                    line.append("%d." % (n // 2 + 1))
+                line.append(uci)
+            f.write(" ".join(line) + " %s\n\n" % game["result"])
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--engines", nargs=2, default=["v2", "v1"], metavar="ENGINE",
-                    help="v2 (working tree), v1 (original) or rev:<commit>, optionally "
-                         "followed by |module.NAME=value overrides")
+    ap.add_argument("--engines", nargs=2, default=["v3", "v2"], metavar="ENGINE",
+                    help="v3 (working tree), v2 (frozen), v1 (original), rev:<commit>, "
+                         "uci:<engine> or ext:<uci-binary>, optionally followed by "
+                         "|module.NAME=value overrides")
     ap.add_argument("--movetime", type=float, default=0.3, help="seconds per move")
     ap.add_argument("--openings", type=int, default=len(OPENINGS),
                     help="use the first N openings (each played with both colours)")
+    ap.add_argument("--openings-file", metavar="PATH",
+                    help="optional opening suite: 'Name: e2e4 e7e5' or bare UCI moves")
+    ap.add_argument("--games", type=int,
+                    help="target game count; repeats the opening suite as needed")
+    ap.add_argument("--seed", type=int, help="shuffle openings with this seed")
+    ap.add_argument("--workers", type=int, default=1,
+                    help="opening pairs to play at once (default 1)")
     ap.add_argument("--max-plies", type=int, default=300)
     ap.add_argument("--json", metavar="PATH")
+    ap.add_argument("--pgn", metavar="PATH")
     args = ap.parse_args()
+    if args.workers < 1:
+        raise SystemExit("--workers must be at least 1")
 
     first, second = args.engines
-    engines = {first: Engine(first), second: Engine(second)}
+    openings = load_openings(args.openings_file, args.openings, args.seed)
+    if not openings:
+        raise SystemExit("no openings to play")
+    target_pairs = (args.games + 1) // 2 if args.games else len(openings)
+    # Resolve revision engines once so every worker reads the same extract.
+    resolve_engine(first)
+    resolve_engine(second)
+    jobs = []
+    for pair_index in range(target_pairs):
+        name, line = openings[pair_index % len(openings)]
+        jobs.append((pair_index, name, line, first, second, args.movetime, args.max_plies))
+
     results = []
+    fallbacks = {first: 0, second: 0}
     started = time.time()
+    workers = min(args.workers, len(jobs))
+    if workers == 1:
+        finished = map(play_pair, jobs)
+        pool = None
+    else:
+        pool = multiprocessing.get_context("spawn").Pool(workers)
+        finished = pool.imap_unordered(play_pair, jobs)
     try:
-        for name, line in OPENINGS[:args.openings]:
-            for white_name in (first, second):
-                black_name = second if white_name == first else first
-                score, reason, moves, think = play_game(
-                    engines[white_name], engines[black_name], line.split(),
-                    args.movetime, args.max_plies)
-                wp = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}[score]
-                points = {white_name: wp, black_name: 1 - wp}
-                results.append({
-                    "opening": name, "white": white_name, "black": black_name,
-                    "result": score, "reason": reason, "plies": len(moves),
-                    "points": points, "moves": " ".join(moves),
-                    "avg_think_s": {k: (sum(v) / len(v) if v else 0) for k, v in think.items()},
-                })
+        by_pair = {}
+        for pair_index, pair_results, pair_fallbacks in finished:
+            by_pair[pair_index] = pair_results
+            for key, count in pair_fallbacks.items():
+                fallbacks[key] = fallbacks.get(key, 0) + count
+            for game in pair_results:
                 print("%-14s %s-%s  %-7s %-26s %3d plies  think %s %.2fs / %s %.2fs" % (
-                    name, white_name, black_name, score, reason, len(moves),
-                    first, results[-1]["avg_think_s"][first],
-                    second, results[-1]["avg_think_s"][second]), flush=True)
+                    game["opening"], game["white"], game["black"], game["result"],
+                    game["reason"], game["plies"],
+                    first, game["avg_think_s"][first],
+                    second, game["avg_think_s"][second]), flush=True)
+        for pair_index in range(target_pairs):
+            results.extend(by_pair[pair_index])
     finally:
-        for e in engines.values():
-            e.close()
+        if pool is not None:
+            pool.close()
+            pool.join()
 
     summary = summarise(results, first)
-    summary["adapter_fallbacks"] = {k: e.fallbacks for k, e in engines.items()}
+    summary["adapter_fallbacks"] = fallbacks
     print("\n%s vs %s: +%d =%d -%d  (%d games, %d errors, %d adjudicated)" % (
         first, second, summary["wins"], summary["draws"], summary["losses"],
         summary["games"], summary["errors"], summary["adjudicated"]))
     print("score %.3f (95%% CI %.3f-%.3f)  Elo %+.0f  95%% CI [%+.0f, %+.0f]" % (
         summary["score"], summary["score_95ci"][0], summary["score_95ci"][1],
         summary["elo"], summary["elo_95ci"][0], summary["elo_95ci"][1]))
+    print("paired score %.3f (95%% CI %.3f-%.3f)  pentanomial %s" % (
+        summary["pair_score"], summary["pair_score_95ci"][0], summary["pair_score_95ci"][1],
+        summary["pentanomial"]))
     print("adapter fallbacks:", summary["adapter_fallbacks"])
     print("wall time %.0f s" % (time.time() - started))
 
+    if args.pgn:
+        write_pgn(args.pgn, results, first, second, args.movetime)
+        print("wrote", args.pgn)
     if args.json:
         with open(args.json, "w") as f:
             json.dump({"settings": vars(args), "machine": {
-                "python": platform.python_version(), "platform": platform.platform()},
+                "python": platform.python_version(), "platform": platform.platform(),
+                "cpu_count": os.cpu_count()},
                 "summary": summary, "games": results}, f, indent=2, default=str)
             f.write("\n")
 

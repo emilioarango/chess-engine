@@ -7,6 +7,7 @@ what it should (so a no-op make would not pass), plus an exhaustive walk.
 import unittest
 
 from helpers import Board, get_legal_moves, snapshot
+from zobrist import compute_hash
 
 KIWIPETE_W = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1"
 KIWIPETE_B = "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R b KQkq - 0 1"
@@ -20,6 +21,19 @@ POSITION4 = "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1"
 def sq(name):
     """'e1' -> (row, col) in the engine's layout (row 0 = rank 8)."""
     return ("87654321".index(name[1]), "abcdefgh".index(name[0]))
+
+
+class NullPassTest(unittest.TestCase):
+    def test_null_pass_restores_hash_and_en_passant(self):
+        fen = "rnbqkbnr/ppp1p1pp/8/3pPp2/8/8/PPPP1PPP/RNBQKBNR w KQkq f6 0 3"
+        board = Board(fen)
+        before = snapshot(board)
+        board.make_null()
+        self.assertEqual(board.turn, "b")
+        self.assertIsNone(board.en_passant)
+        self.assertEqual(board.hash, compute_hash(board))
+        board.undo_move()
+        self.assertEqual(snapshot(board), before)
 
 
 class MakeUndoTest(unittest.TestCase):

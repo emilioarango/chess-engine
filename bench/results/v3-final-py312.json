@@ -1,0 +1,233 @@
+{
+  "engine": "v3",
+  "commit": "7bf00f5",
+  "date": "2026-12-29T02:22:50+0000",
+  "machine": {
+    "cpu": "Intel(R) Xeon(R) Processor",
+    "cores": 4,
+    "os": "Linux-6.12.120+-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "implementation": "CPython"
+  },
+  "python": "3.12.3",
+  "settings": {
+    "depth": 4,
+    "repeat": 3
+  },
+  "bench": {
+    "engine": "v3",
+    "depth": 4,
+    "repeat": 3,
+    "commit": "7bf00f5",
+    "date": "2026-12-29T02:22:18+0000",
+    "machine": {
+      "cpu": "Intel(R) Xeon(R) Processor",
+      "cores": 4,
+      "os": "Linux-6.12.120+-x86_64-with-glibc2.39",
+      "python": "3.12.3",
+      "implementation": "CPython"
+    },
+    "positions": [
+      {
+        "name": "startpos",
+        "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+        "move": "b1c3",
+        "nodes": 2008,
+        "qnodes": 224,
+        "total_nodes": 2232,
+        "time_s": 0.1389,
+        "nps": 16066,
+        "internal_counter": true
+      },
+      {
+        "name": "kiwipete",
+        "fen": "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
+        "move": "e2a6",
+        "nodes": 7929,
+        "qnodes": 151756,
+        "total_nodes": 159685,
+        "time_s": 9.3529,
+        "nps": 17073,
+        "internal_counter": true
+      },
+      {
+        "name": "position3",
+        "fen": "8/2p5/3p4/KP5r/1R3p1k/8/4P1P1/8 w - - 0 1",
+        "move": "b4f4",
+        "nodes": 932,
+        "qnodes": 1041,
+        "total_nodes": 1973,
+        "time_s": 0.1045,
+        "nps": 18880,
+        "internal_counter": true
+      },
+      {
+        "name": "position4",
+        "fen": "r3k2r/Pppp1ppp/1b3nbN/nP6/BBP1P3/q4N2/Pp1P2PP/R2Q1RK1 w kq - 0 1",
+        "move": "c4c5",
+        "nodes": 2506,
+        "qnodes": 27690,
+        "total_nodes": 30196,
+        "time_s": 1.6589,
+        "nps": 18202,
+        "internal_counter": true
+      },
+      {
+        "name": "position5",
+        "fen": "rnbq1k1r/pp1Pbppp/2p5/8/2B5/8/PPP1NnPP/RNBQK2R w KQ - 1 8",
+        "move": "d7c8q",
+        "nodes": 5023,
+        "qnodes": 7451,
+        "total_nodes": 12474,
+        "time_s": 0.7498,
+        "nps": 16637,
+        "internal_counter": true
+      },
+      {
+        "name": "sicilian",
+        "fen": "r1bqkbnr/pp1ppppp/2n5/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3",
+        "move": "b1c3",
+        "nodes": 4674,
+        "qnodes": 3818,
+        "total_nodes": 8492,
+        "time_s": 0.5492,
+        "nps": 15462,
+        "internal_counter": true
+      },
+      {
+        "name": "qgd",
+        "fen": "rnbqkb1r/ppp2ppp/4pn2/3p4/2PP4/2N5/PP2PPPP/R1BQKBNR w KQkq - 2 4",
+        "move": "c4d5",
+        "nodes": 5909,
+        "qnodes": 6821,
+        "total_nodes": 12730,
+        "time_s": 0.8333,
+        "nps": 15277,
+        "internal_counter": true
+      },
+      {
+        "name": "backrank",
+        "fen": "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1",
+        "move": "d1d8",
+        "nodes": 1087,
+        "qnodes": 59,
+        "total_nodes": 1146,
+        "time_s": 0.0478,
+        "nps": 23958,
+        "internal_counter": true
+      }
+    ],
+    "total": {
+      "nodes": 228928,
+      "time_s": 13.435,
+      "nps": 17039
+    }
+  },
+  "timed_search": [
+    {
+      "movetime_s": 0.05,
+      "avg_depth": 2,
+      "depths": [
+        3,
+        0,
+        3,
+        0,
+        2,
+        2,
+        2,
+        4
+      ],
+      "fallbacks": 2,
+      "positions": 8,
+      "mean_overshoot_ms": 0.8703623745532213,
+      "max_overshoot_ms": 2.1029480005381602
+    },
+    {
+      "movetime_s": 0.1,
+      "avg_depth": 2.125,
+      "depths": [
+        3,
+        0,
+        3,
+        0,
+        2,
+        3,
+        2,
+        4
+      ],
+      "fallbacks": 2,
+      "positions": 8,
+      "mean_overshoot_ms": 1.4994267497968339,
+      "max_overshoot_ms": 2.609264999045985
+    },
+    {
+      "movetime_s": 0.3,
+      "avg_depth": 2.75,
+      "depths": [
+        4,
+        0,
+        4,
+        0,
+        3,
+        3,
+        3,
+        5
+      ],
+      "fallbacks": 2,
+      "positions": 8,
+      "mean_overshoot_ms": 1.2383399982354715,
+      "max_overshoot_ms": 2.319041991722781
+    },
+    {
+      "movetime_s": 1.0,
+      "avg_depth": 4.25,
+      "depths": [
+        5,
+        2,
+        6,
+        3,
+        4,
+        4,
+        4,
+        6
+      ],
+      "fallbacks": 0,
+      "positions": 8,
+      "mean_overshoot_ms": 1.2622299982467666,
+      "max_overshoot_ms": 2.2630320017924532
+    }
+  ],
+  "tactics_fixed_depth": {
+    "stdout": "back-rank mate               ok    d1d8   depth  1  0.00s  \nsmothered mate               ok    g5f7   depth  1  0.00s  \nscholar's mate               ok    f3f7   depth  1  0.00s  \nfool's mate (Black)          ok    d8h4   depth  1  0.00s  \nqueen mate, not stalemate    ok    f1f8   depth  1  0.00s  \nArabian mate                 ok    g1g8   depth  1  0.00s  \nqueen + rook mate (Black)    ok    b3d1   depth  1  0.00s  \nrook mate in 2               ok    c6c7   depth  3  0.02s  \nrook ladder in 2             ok    a2a7   depth  3  0.05s  \nqueen mate in 2              ok    b5b6   depth  3  0.05s  \nrook mate in 3 (a)           ok    c5b6   depth  5  0.35s  \nrook mate in 3 (b)           ok    c5c6   depth  5  0.43s  \nknight fork                  ok    b5c7   depth  3  0.01s  \nknight fork (Black)          ok    b4c2   depth  3  0.01s  \nbishop skewer                ok    g1h2   depth  3  0.01s  \nfree rook                    ok    e1e5   depth  3  0.01s  \nhanging queen                ok    d1d5   depth  1  0.00s  \nsolved 17 / 17\n",
+    "returncode": 0
+  },
+  "tactics_at_time": [
+    {
+      "movetime_s": 0.2,
+      "solved": 15,
+      "total": 17,
+      "mean_time_s": 0.20105634376608683,
+      "misses": [
+        {
+          "name": "rook mate in 3 (a)",
+          "move": "h1h7",
+          "depth": 4
+        },
+        {
+          "name": "rook mate in 3 (b)",
+          "move": "h1h7",
+          "depth": 4
+        }
+      ]
+    },
+    {
+      "movetime_s": 1.0,
+      "solved": 17,
+      "total": 17,
+      "mean_time_s": 1.0007490718254464,
+      "misses": []
+    }
+  ],
+  "peak_rss_kb": 39572,
+  "errors": 0
+}
