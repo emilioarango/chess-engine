@@ -6,7 +6,10 @@ beyond the standard library and no code from other engines.
 
 Version 2 adds a tested rules core, a real search (iterative deepening,
 quiescence, transposition table, move ordering), a tapered evaluation and a
-UCI front end. Every strength claim below comes from matches you can rerun.
+UCI front end. Version 3 keeps that engine and adds correctness fixes, a
+faster move generator, and a small tempo bonus. Search features that did
+not win matches stay in the tree and default off. Every strength claim
+below comes from matches you can rerun.
 
 ---
 
@@ -98,6 +101,7 @@ bench.py      Benchmark (fixed positions and depth)
 tools/        match.py (engine matches), engine_adapter.py, overshoot.py, tactics.py
 tests/        unittest suite (perft, rules, search, evaluation, UCI, ...)
 baseline/v1/  Frozen copy of the original engine, for comparison only
+baseline/v2/  Frozen copy of the v2 engine, for comparison only
 bench/results/, matches/   Recorded benchmark and match results (JSON)
 ```
 
@@ -204,14 +208,40 @@ overshoot 3.1 ms. Through UCI, end-to-end (`go movetime` to `bestmove`):
 ## Strength: measured match results
 
 ```bash
+python3 -B tools/match.py --engines v3 v2 --movetime 0.3 --games 60 --seed 1 --workers 4
 python3 -B tools/match.py --engines v2 v1 --movetime 0.3
 ```
+
+`--workers N` plays independent opening pairs at once. The seed fixes the
+opening order before any game starts.
 
 Each opening is played from both colours at equal time per move and
 refereed by `rules.py`. The report gives wins, draws, losses, errors,
 adjudications and an Elo difference with a 95% Wilson confidence interval.
 
-Results on the test VM (all recorded in `matches/*.json`):
+v3 results below were measured on this cloud VM (Intel Xeon, 4 cores,
+Python 3.12.3) and recorded in `matches/*.json`. Scores are match scores,
+not an absolute rating. The paired interval treats each opening's two
+games as one sample.
+
+| Match | Games | Time/move | Result (first engine) | Score | Paired 95% CI |
+|---|---|---|---|---|---|
+| **v3 vs frozen v2** | 60 | 0.3 s | **+34 =16 −10** | **0.700** | **0.608–0.792** |
+| v3 vs frozen v2 | 20 | 0.3 s | +10 =6 −4 | 0.650 | 0.468–0.832 |
+| v3 vs frozen v2 | 20 | 1.0 s | +9 =2 −9 | 0.500 | 0.237–0.763 |
+| **v3 vs frozen v1** | 60 | 0.3 s | **+59 =0 −1** | **0.983** | **0.951–1.000** |
+
+The 0.3 s match against frozen v2 supports a gain: the paired interval
+stays above 0.5. The 20-game screen at 1.0 s scored 0.500, so that longer
+clock was not extended. At 1.0 s, v3 averaged depth 4.25 on the bench
+positions, with no fallbacks and a worst overshoot of 2.3 ms. Timed
+tactics were 15/17 at 0.2 s and 17/17 at 1.0 s. Fixed-depth tactics were
+17/17. Peak RSS was about 39 MB. Engine errors in the matches above: 0.
+
+The depth-4 bench of this v3 is 228,928 nodes in 13.44 s (17,039 nps),
+best of 3. Record: `bench/results/v3-final-py312.json`.
+
+Historical v2 results on an earlier VM, kept for comparison:
 
 | Match | Games | Time/move | Result (first engine) | Score (95% CI) | Elo diff. (95% CI) |
 |---|---|---|---|---|---|
@@ -241,30 +271,30 @@ calibrated opponents, which have not been played. The old README's Elo
 table was not based on any measurement and has been removed.
 
 ## Known limits
-- **Speed:** pure Python searches about 20,000 positions per second, a few
-  plies deep in typical middlegames.
-- **Very short time limits in very tactical positions:** in positions full
-  of hanging pieces (e.g. the Kiwipete perft position) even depth 1 takes
-  200–250 ms, nearly all in quiescence search. Below that time the engine
-  plays its fallback move (the first move in capture order). Pruning
-  hopeless captures in quiescence (delta pruning or static exchange
-  evaluation) is the usual fix.
-- **Quiescence** skips stalemate detection after the first capture and
-  ignores quiet under-promotions.
+- **Speed:** pure Python searches about 17,000 positions per second on this
+  VM after the v3 quiescence correctness fixes, a few plies deep in typical
+  middlegames. The older 20,000 nps figure was v2 on an earlier VM.
+- **Very short time limits in very tactical positions:** at 0.05–0.30 s,
+  2 of 8 bench positions still fell back to the capture-ordered first move.
+  At 1.0 s there were no fallbacks.
+- **Quiescence** now scores stalemate after a capture and generates quiet
+  underpromotions. Delta pruning and SEE pruning are implemented and off.
 - **The transposition table** can still reuse a score that depended on a
   repetition deeper in the tree (graph-history interaction). The root and
   the fifty-move window are protected.
-- **Weights are hand-set, not tuned.** Mobility and king safety did not pay
-  for themselves untuned.
-- **UCI** has no pondering or MultiPV, has not been tested in a GUI, and its
-  hash size is approximate.
+- **Weights are hand-set, not tuned.** Mobility and king safety stayed off
+  after new 20-game screens scored 0.450 and 0.425. Texel tuning was
+  skipped because no legal documented dataset was available.
+- **UCI** reports the principal variation, seldepth, and hashfull, and
+  accepts `go nodes`. It has no pondering or MultiPV, has not been tested
+  in a GUI, and its hash size is approximate.
+- **Search options left off:** PVS, aspiration windows, late move
+  reductions, and null-move pruning. Each is in the tree with the match
+  that rejected it recorded in `CHANGELOG.md`.
 
 ## Possible next steps
-Principal variation search, check extensions, null-move pruning (with
-safeguards for check and zugzwang), late-move reductions, delta pruning in
-quiescence, Texel tuning of the evaluation weights (which might make
-mobility and king safety pay off), and pin-aware legal move generation for
-speed.
+Pin-aware legal move generation, a cheaper evaluation scan, and Texel
+tuning if a legal documented dataset becomes available.
 
 ## Resources
 - [Chess Programming Wiki](https://www.chessprogramming.org/): perft

@@ -160,6 +160,29 @@ but timed depth fell and the later matches did not confirm a gain.
   fixed-depth search is unchanged and the bench is clearly faster.
   `matches/v3-speed-vs-prev-60g-0.3s.json`.
 
+### Phase 5: final validation
+All matches below used seed 1 and 4 workers on this VM. Scores are from
+the first engine's point of view and are not Elo ratings.
+
+- v3 vs frozen v2, 0.3 s, 20 games: +10 =6 −4, score 0.650, paired
+  95% CI 0.468–0.832. `matches/v3-vs-v2-20g-0.3s.json`.
+- v3 vs frozen v2, 0.3 s, 60 games: +34 =16 −10, score 0.700, paired
+  95% CI 0.608–0.792, 0 errors, 0 fallbacks.
+  `matches/v3-vs-v2-60g-0.3s.json`. The interval stays above 0.5.
+- v3 vs frozen v2, 1.0 s, 20 games: +9 =2 −9, score 0.500, paired
+  95% CI 0.237–0.763. Not extended. `matches/v3-vs-v2-20g-1.0s.json`.
+- v3 vs frozen v1, 0.3 s, 20 games: +20 =0 −0.
+  `matches/v3-vs-v1-20g-0.3s.json`.
+- v3 vs frozen v1, 0.3 s, 60 games: +59 =0 −1, score 0.983, paired
+  95% CI 0.951–1.000, 0 errors. v1's adapter played a fallback move 74
+  times. `matches/v3-vs-v1-60g-0.3s.json`.
+- Final report, Python 3.12.3: 163 tests, fixed-depth tactics 17/17,
+  depth-4 bench 228,928 nodes in 13.44 s (17,039 nps). Timed depth
+  averaged 2.75 at 0.3 s and 4.25 at 1.0 s. Fallbacks: 2/8 at 0.3 s and
+  0/8 at 1.0 s. Worst overshoot 2.6 ms. Timed tactics 15/17 at 0.2 s and
+  17/17 at 1.0 s. Peak RSS 39,572 kB. Engine errors 0.
+  `bench/results/v3-final-py312.json`.
+
 ### Phase 4: UCI reporting
 - The engine identifies itself as `chess-engine v3`.
 - `info` lines now include `seldepth` and `hashfull`.
