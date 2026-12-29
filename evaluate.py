@@ -197,6 +197,11 @@ KING_OPEN_FILE_MG   = -15       # king-side file with no own pawn
 # e.g. after tuning their weights. See CHANGELOG.md.
 USE_MOBILITY    = False
 USE_KING_SAFETY = False
+# Side to move is worth a little, because that side chooses the next threat.
+# Off until a match says otherwise. The bonus is equal in middlegame and
+# endgame so the blend does not change it.
+USE_TEMPO = True
+TEMPO = 10
 
 # Game phase: how much each piece counts towards "still a middlegame".
 PHASE_WEIGHTS = {'N': 1, 'B': 1, 'R': 2, 'Q': 4}
@@ -401,4 +406,7 @@ def evaluate(board: Board) -> int:
         mg -= BISHOP_PAIR_MG
         eg -= BISHOP_PAIR_EG
 
-    return _blend(mg, eg, phase)
+    score = _blend(mg, eg, phase)
+    if USE_TEMPO:
+        score += TEMPO if board.turn == 'w' else -TEMPO
+    return score

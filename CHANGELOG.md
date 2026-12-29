@@ -160,6 +160,41 @@ but timed depth fell and the later matches did not confirm a gain.
   fixed-depth search is unchanged and the bench is clearly faster.
   `matches/v3-speed-vs-prev-60g-0.3s.json`.
 
+### Phase 3: evaluation
+Kiwipete depth 4 on this VM, flags measured one at a time against the
+retained engine. Eval cost is 20,000 calls on the Kiwipete position.
+These times are not Elo ratings.
+
+| Setting | Eval x20000 | Depth-4 nodes | Depth-4 time |
+|---|---:|---:|---:|
+| Mobility and king safety off | 0.249 s | 206,931 | 12.03 s |
+| Mobility on | 0.417 s | 173,770 | 11.39 s |
+| King safety on | 0.332 s | 193,974 | 12.45 s |
+| Both on | 0.502 s | 171,351 | 12.30 s |
+
+Mobility makes evaluation about two thirds slower. King safety adds about
+a third. Neither term is free, and the earlier v2 ablations were already
+negative.
+
+- Mobility re-enabled vs the same engine with it off, 20 games, 0.3 s,
+  seed 1, 4 workers: +8 =2 −10, score 0.450. Left off.
+  `matches/v3-mobility-vs-off-20g-0.3s.json`.
+- King safety re-enabled, same settings: +6 =5 −9, score 0.425. Left off.
+  `matches/v3-kingsafety-vs-off-20g-0.3s.json`.
+- Tempo: the side to move gets 10 centipawns. The bonus is equal in the
+  middlegame and the endgame, and it flips with the side to move, so a
+  colour-mirrored position still scores the opposite value. 20-game
+  screen vs tempo off: +9 =9 −2, score 0.675, paired 95% CI 0.570–0.780.
+  60-game validation: +27 =19 −14, score 0.608, paired 95% CI 0.515–0.701,
+  0 errors. Tempo stays on. Records:
+  `matches/v3-tempo-vs-off-20g-0.3s.json`,
+  `matches/v3-tempo-vs-off-60g-0.3s.json`.
+- With tempo on, the depth-4 bench is no longer node-identical to the
+  previous commit, because the evaluation changed. One pass: 228,928
+  nodes in 13.75 s. 162 tests, tactics 17/17.
+- Texel tuning was skipped: no legal, documented position-and-result set
+  was available, and training data was not invented.
+
 ### Phase 2: null-move pruning, not retained
 - Added null-move pruning. A side that is not in check may pass, and if a
   reduced search of that pass still beats the window the node is cut off.
