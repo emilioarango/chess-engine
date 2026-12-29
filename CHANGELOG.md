@@ -127,6 +127,27 @@ but timed depth fell and the later matches did not confirm a gain.
   `matches/v3-lmr-vs-prev-60g-1.0s.json`,
   `matches/v3-lmr-vs-prev-200g-1.0s.json`.
 
+### Phase 2: null-move pruning, not retained
+- Added null-move pruning. A side that is not in check may pass, and if a
+  reduced search of that pass still beats the window the node is cut off.
+  The root, positions in check, consecutive passes, and sides with only
+  king and pawns are excluded. The pass search keeps at least one ply and
+  uses a null window. An early version searched the pass at depth 0 and
+  roughly doubled Kiwipete nodes; that version was not matched.
+- With the retained guards, Kiwipete depth 5 nodes fell from 1,061,098 to
+  441,689 with the same move `e2a6` and score 44. Depth 4 nodes rose from
+  206,931 to 211,970, with the same move and score. 159 tests, tactics
+  17/17.
+- Matches vs the previous v3 commit, seed 1:
+  - 0.3 s, 20 games: +7 =9 −4, score 0.575.
+  - 0.3 s, 60 games: +20 =17 −23, score 0.475, paired 95% CI 0.421–0.529.
+  - 1.0 s, 20 games: +9 =1 −10, score 0.475.
+- Both longer checks scored 0.475, so null-move pruning stays off. A
+  60-game 1.0 s confirmation was stopped rather than run to completion.
+  Records: `matches/v3-null-vs-prev-20g-0.3s.json`,
+  `matches/v3-null-vs-prev-60g-0.3s.json`,
+  `matches/v3-null-vs-prev-20g-1.0s.json`.
+
 ## v2 (merged)
 
 ### Phase 0: baseline

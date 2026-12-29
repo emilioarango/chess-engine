@@ -86,10 +86,14 @@ USE_LMR = False         # late move reductions; 200-game match was inconclusive
 LMR_MIN_DEPTH = 3       # shallower nodes are searched at full depth
 LMR_MOVE_INDEX = 3      # first moves stay at full depth; later quiet moves may drop 1 ply
 LMR_MIN_PIECES = 5      # skip LMR in sparse endings, where a reduced ply can hide a mate
+USE_NULL = False        # null-move pruning; 60-game match scored 0.475
+NULL_REDUCTION = 2      # plies dropped from the pass search, on top of the usual one
+NULL_MIN_DEPTH = 3      # shallower nodes search every move
 
 # Index in board.keys of the position the current search started from.
 # Repetitions at or after it happened inside the search tree.
 _root_index = 0
+_in_null = False        # a null search may not pass again immediately
 
 MAX_DEPTH = 64          # iteration cap when only a time limit is given
 CHECK_EVERY = 32        # poll the clock / stop flag every this many nodes
@@ -408,7 +412,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     Returns (score, best_move).
     score is always from White's perspective (positive = White winning).
     """
-    global nodes
+    global nodes, _in_null
     nodes += 1
     # Polling the clock costs far less than a node, but every 32 nodes is
     # still plenty: at ~20k nodes/s that is about 1.5 ms between checks.
@@ -476,6 +480,39 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
         _pv[ply] = []
         return DRAW, None
 
+    # Null move: if passing still beats the window, a real move will too.
+    # Never at the root, in check, after another pass, or with only pawns.
+    in_check = is_in_check(board, board.turn)
+    # A wide window cannot produce a null cutoff, so the pass is tried only
+    # when beta is already a real bound. The pass itself uses a null window.
+    can_cut = (maximising and beta < INF) or ((not maximising) and alpha > -INF)
+    if (USE_NULL and ply > 0 and depth >= NULL_MIN_DEPTH and not in_check
+            and not _in_null and can_cut
+            and _has_non_pawn_material(board, board.turn)):
+        board.make_null()
+        _in_null = True
+        reduction = NULL_REDUCTION if depth >= 5 else 1
+        try:
+            if maximising:
+                null_score, _ = _alpha_beta(board, depth - 1 - reduction,
+                                            beta - 1, beta, False, ply + 1)
+            else:
+                null_score, _ = _alpha_beta(board, depth - 1 - reduction,
+                                            alpha, alpha + 1, True, ply + 1)
+        finally:
+            _in_null = False
+            board.undo_move()
+        if maximising and null_score >= beta:
+            _pv[ply] = []
+            if use_tt:
+                TT.store(key, depth, LOWER, score_to_tt(beta, ply, MATE - MAX_PLY), None)
+            return beta, None
+        if (not maximising) and null_score <= alpha:
+            _pv[ply] = []
+            if use_tt:
+                TT.store(key, depth, UPPER, score_to_tt(alpha, ply, MATE - MAX_PLY), None)
+            return alpha, None
+
     # ── Recursive case ───────────────────────────────────────────────────────
     legal_moves = _order_search_moves(board, legal_moves, ply, tt_move)
     if ply == 0 and _root_first is not None:
@@ -487,7 +524,6 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     # Start with a real move rather than None: even if every move scores
     # badly, the caller always gets a legal move back.
     best_move: Optional[Move] = legal_moves[0]
-    in_check = is_in_check(board, board.turn)
 
     _pv[ply] = []
     if maximising:
@@ -546,6 +582,21 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
                  _move_key(best_move))
 
     return best_score, best_move
+
+
+def _has_non_pawn_material(board: Board, color: str) -> bool:
+    """True if `color` has a piece other than king and pawns.
+
+    Null-move pruning is refused without one: in a pawn ending, passing can
+    look better than any real move.
+    """
+    for row in board.squares:
+        for piece in row:
+            if piece == '.' or piece.upper() in 'KP':
+                continue
+            if piece.isupper() == (color == 'w'):
+                return True
+    return False
 
 
 def _lmr_reduction(board: Board, depth: int, ply: int, index: int,
