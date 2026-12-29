@@ -14,7 +14,7 @@ Supported commands
   setoption name Hash value <MB>   resize the transposition table
   position startpos [moves m1 m2 ...]
   position fen <FEN> [moves m1 m2 ...]
-  go [depth N] [movetime ms] [wtime ms] [btime ms] [winc ms] [binc ms]
+  go [depth N] [movetime ms] [nodes N] [wtime ms] [btime ms] [winc ms] [binc ms]
      [movestogo N] [infinite]
   stop                     stop searching and reply with "bestmove"
   quit
@@ -40,7 +40,7 @@ import search
 from search import MAX_DEPTH, is_mate_score, mate_in_moves
 from tt import TranspositionTable
 
-ENGINE_NAME = "chess-engine v2"
+ENGINE_NAME = "chess-engine v3"
 ENGINE_AUTHOR = "Emilio Arango"
 
 DEFAULT_HASH_MB = 32
@@ -152,7 +152,8 @@ class Engine:
         self.infinite = bool(limits.get("infinite"))
         if self.infinite:
             depth, movetime = MAX_DEPTH, None
-        if depth is None and movetime is None:
+        nodes_limit = limits.get("nodes")
+        if depth is None and movetime is None and nodes_limit is None:
             depth = MAX_DEPTH if self.infinite else 6     # bare "go": modest default
         depth = min(depth, MAX_DEPTH) if depth is not None else None
 
@@ -164,14 +165,16 @@ class Engine:
             nps = int(result.nodes / result.time) if result.time > 0 else 0
             line = result.pv or ((result.move,) if result.move else ())
             pv = " pv %s" % " ".join(m.to_algebraic() for m in line) if line else ""
-            send("info depth %d score %s nodes %d nps %d time %d%s" % (
-                result.depth, uci_score(result.score, turn), result.nodes, nps,
-                int(result.time * 1000), pv))
+            hashfull = search.TT.filled() * 1000 // search.TT.size
+            send("info depth %d seldepth %d score %s nodes %d nps %d hashfull %d time %d%s" % (
+                result.depth, result.seldepth, uci_score(result.score, turn),
+                result.nodes, nps, hashfull, int(result.time * 1000), pv))
 
         def run():
             try:
                 result = search.search_position(board, depth=depth, movetime=movetime,
-                                                stop=self.stop_event, on_iteration=report)
+                                                stop=self.stop_event, on_iteration=report,
+                                                nodes_limit=nodes_limit)
                 move = result.move
             except Exception as e:                       # never die silently
                 send("info string search error: %s" % e)

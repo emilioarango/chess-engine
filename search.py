@@ -113,6 +113,7 @@ class SearchResult(NamedTuple):
     depth: int = 0          # deepest completed iteration (0: fallback move only)
     time: float = 0.0       # seconds spent
     pv: Tuple[Move, ...] = ()  # principal variation of the completed search
+    seldepth: int = 0       # deepest ply reached, quiescence included
 
 
 class SearchTimeout(Exception):
@@ -134,6 +135,8 @@ def new_game():
 _deadline: Optional[float] = None       # time.perf_counter() value, or None
 _stop = None                            # object with is_set(), e.g. threading.Event
 _root_first = None                      # move key to search first at the root
+_node_limit = None                      # stop after this many nodes, or None
+seldepth = 0                            # deepest ply reached in the current search
 
 
 def _move_key(move: Move):
@@ -299,8 +302,15 @@ def _is_search_repetition(board: Board) -> bool:
 
 def _check_time():
     if ((_deadline is not None and time.perf_counter() >= _deadline)
-            or (_stop is not None and _stop.is_set())):
+            or (_stop is not None and _stop.is_set())
+            or (_node_limit is not None and nodes + qnodes >= _node_limit)):
         raise SearchTimeout
+
+
+def _note_ply(ply: int):
+    global seldepth
+    if ply > seldepth:
+        seldepth = ply
 
 
 def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
@@ -325,6 +335,7 @@ def _quiesce(board: Board, alpha: int, beta: int, maximising: bool, ply: int,
     Returns the score from White's perspective, like _alpha_beta.
     """
     global qnodes
+    _note_ply(ply)
     if count:
         qnodes += 1
         if qnodes % CHECK_EVERY == 0:
@@ -414,6 +425,7 @@ def _alpha_beta(board: Board, depth: int, alpha: int, beta: int,
     """
     global nodes, _in_null
     nodes += 1
+    _note_ply(ply)
     # Polling the clock costs far less than a node, but every 32 nodes is
     # still plenty: at ~20k nodes/s that is about 1.5 ms between checks.
     if nodes % CHECK_EVERY == 0:
@@ -693,7 +705,8 @@ def _search_root(board: Board, depth: int, previous_score: Optional[int]):
 
 def search_position(board: Board, depth: Optional[int] = None,
                     movetime: Optional[float] = None, stop=None,
-                    on_iteration: Optional[Callable[[SearchResult], None]] = None
+                    on_iteration: Optional[Callable[[SearchResult], None]] = None,
+                    nodes_limit: Optional[int] = None
                     ) -> SearchResult:
     """
     Search the position by iterative deepening, without printing anything.
@@ -710,21 +723,25 @@ def search_position(board: Board, depth: Optional[int] = None,
     None only if the game is already over by checkmate or stalemate.
     The board is left exactly as it was given, even after a timeout.
     """
-    if depth is None and movetime is None:
-        raise ValueError("give a search depth, a movetime, or both")
+    if depth is None and movetime is None and nodes_limit is None:
+        raise ValueError("give a search depth, a movetime, a node limit, or a combination")
     if depth is not None and (not isinstance(depth, int) or depth < 1):
         raise ValueError("search depth must be a positive integer, got %r" % (depth,))
     if movetime is not None and not movetime > 0:
         raise ValueError("movetime must be a positive number of seconds, got %r" % (movetime,))
+    if nodes_limit is not None and (not isinstance(nodes_limit, int) or nodes_limit < 1):
+        raise ValueError("node limit must be a positive integer, got %r" % (nodes_limit,))
     max_depth = depth if depth is not None else MAX_DEPTH
 
-    global nodes, qnodes, _root_index, _deadline, _stop, _root_first
+    global nodes, qnodes, seldepth, _root_index, _deadline, _stop, _root_first, _node_limit
     start = time.perf_counter()
     nodes = 0
     qnodes = 0
+    seldepth = 0
     _root_index = len(board.keys) - 1
     _deadline = start + movetime if movetime is not None else None
     _stop = stop
+    _node_limit = nodes_limit
     _root_first = None
     root_history = len(board.history)
     TT.new_search()
@@ -746,7 +763,7 @@ def search_position(board: Board, depth: Optional[int] = None,
         for d in range(1, max_depth + 1):
             score, move = _search_root(board, d, previous_score)
             best = SearchResult(move, score, nodes + qnodes, d,
-                                time.perf_counter() - start, tuple(_pv[0]))
+                                time.perf_counter() - start, tuple(_pv[0]), seldepth)
             _root_first = _move_key(move)
             previous_score = score
             if on_iteration is not None:
@@ -758,8 +775,10 @@ def search_position(board: Board, depth: Optional[int] = None,
     finally:
         _deadline = None
         _stop = None
+        _node_limit = None
 
-    return best._replace(nodes=nodes + qnodes, time=time.perf_counter() - start)
+    return best._replace(nodes=nodes + qnodes, time=time.perf_counter() - start,
+                         seldepth=seldepth)
 
 
 def format_score(score: int) -> str:

@@ -78,6 +78,7 @@ class TimeLimitTest(unittest.TestCase):
 
     def test_invalid_limits(self):
         for kwargs in ({}, {"movetime": 0}, {"movetime": -1}, {"depth": 0},
+                       {"nodes_limit": 0},
                        {"depth": 2, "movetime": float("nan")}):
             with self.subTest(kwargs=kwargs):
                 with self.assertRaises(ValueError):

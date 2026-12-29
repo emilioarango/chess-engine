@@ -160,6 +160,14 @@ but timed depth fell and the later matches did not confirm a gain.
   fixed-depth search is unchanged and the bench is clearly faster.
   `matches/v3-speed-vs-prev-60g-0.3s.json`.
 
+### Phase 4: UCI reporting
+- The engine identifies itself as `chess-engine v3`.
+- `info` lines now include `seldepth` and `hashfull`.
+- `go nodes N` stops after about N positions. The search still polls the
+  limit every 32 nodes, so the count can overshoot slightly.
+- Scripted UCI tests cover the new fields. The engine has still not been
+  tried in a real GUI.
+
 ### Phase 3: evaluation
 Kiwipete depth 4 on this VM, flags measured one at a time against the
 retained engine. Eval cost is 20,000 calls on the Kiwipete position.

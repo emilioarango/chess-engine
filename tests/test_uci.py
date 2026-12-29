@@ -98,6 +98,15 @@ class UciSessionTest(unittest.TestCase):
         self.assertEqual(depths, [1, 2, 3])
         self.assertIn(move, legal_ucis(Board.STARTING_FEN))
 
+    def test_go_nodes_stops_and_reports_hashfull(self):
+        self.e.send("position startpos")
+        self.e.send("go nodes 200")
+        move, seen = self.best()
+        self.assertIn(move, legal_ucis(Board.STARTING_FEN))
+        info = [l for l in seen if l.startswith("info depth")]
+        self.assertTrue(info)
+        self.assertTrue(any(" seldepth " in l and " hashfull " in l for l in info))
+
     def test_position_with_moves(self):
         moves = ["e2e4", "e7e5", "g1f3", "b8c6"]
         self.e.send("position startpos moves " + " ".join(moves))
@@ -207,6 +216,7 @@ class UciHelpersTest(unittest.TestCase):
         self.assertEqual(uci.parse_go("wtime 100 btime 200 winc 1 binc 2 movestogo 7".split()),
                          {"wtime": 100, "btime": 200, "winc": 1, "binc": 2, "movestogo": 7})
         self.assertEqual(uci.parse_go(["infinite", "ponder"]), {"infinite": True})
+        self.assertEqual(uci.parse_go("nodes 500".split()), {"nodes": 500})
 
 
 if __name__ == "__main__":
