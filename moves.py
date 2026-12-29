@@ -156,17 +156,12 @@ def get_legal_captures(board: Board) -> List[Move]:
     way to avoid stalemate or to give check, and leaving them out is a
     correctness gap even if they are rare.
     """
-    squares = board.squares
-    ep = board.en_passant
-    noisy = []
-    for move in _pseudo_legal_moves(board):
-        tr, tc = move.to_sq
-        is_capture = squares[tr][tc] != '.' or (
-            ep == (tr, tc) and squares[move.from_sq[0]][move.from_sq[1]] in 'Pp')
-        if is_capture or move.promotion is not None:
-            noisy.append(move)
+    # Captures and promotions are produced directly, in the same order the
+    # full pseudo-legal list would yield them after dropping quiet moves.
+    # Quiescence calls this at almost every leaf, so skipping the quiet
+    # moves avoids most of the allocation.
     legal = []
-    for move in noisy:
+    for move in _pseudo_legal_captures(board):
         board.make_move(move, record_key=False)   # probe: undone at once
         if not _king_in_check(board):
             legal.append(move)
@@ -181,9 +176,10 @@ def has_legal_move(board: Board) -> bool:
     Same answer as bool(get_legal_moves(board)) but stops at the first legal
     move found. Leaf nodes of the search only need this yes/no answer (to
     tell checkmate and stalemate from a normal position), and in a typical
-    position the very first pseudo-legal move is legal.
+    position the very first pseudo-legal move is legal. Pseudo-legal moves
+    are produced one at a time so the rest of the list is never built.
     """
-    for move in _pseudo_legal_moves(board):
+    for move in _iter_pseudo_legal_moves(board):
         board.make_move(move, record_key=False)   # probe: undone at once
         legal = not _king_in_check(board)
         board.undo_move()
@@ -213,9 +209,13 @@ def _pseudo_legal_moves(board: Board) -> List[Move]:
     fixed order. The order matters: move ordering sorts with a stable sort,
     so it decides ties, and changing it would change the search.
     """
+    return list(_iter_pseudo_legal_moves(board))
+
+
+def _iter_pseudo_legal_moves(board: Board):
+    """Yield pseudo-legal moves in the same order as `_pseudo_legal_moves`."""
     own = WHITE_PIECES if board.turn == 'w' else BLACK_PIECES
     squares = board.squares
-    moves: List[Move] = []
     for row in range(8):
         for col in range(8):
             piece = squares[row][col]
@@ -223,6 +223,7 @@ def _pseudo_legal_moves(board: Board) -> List[Move]:
                 continue
             sq = (row, col)
             t  = piece.upper()
+            moves: List[Move] = []
             if   t == 'P': _pawn_moves(board, sq, moves)
             elif t == 'N': _step_moves(squares, sq, KNIGHT_TARGETS[row][col], own, moves)
             elif t == 'B': _slide(squares, sq, DIAGONAL_RAYS[row][col], own, moves)
@@ -231,7 +232,83 @@ def _pseudo_legal_moves(board: Board) -> List[Move]:
                 _slide(squares, sq, DIAGONAL_RAYS[row][col], own, moves)
                 _slide(squares, sq, STRAIGHT_RAYS[row][col], own, moves)
             elif t == 'K': _king_moves(board, sq, own, moves)
+            yield from moves
+
+
+def _pseudo_legal_captures(board: Board) -> List[Move]:
+    """Pseudo-legal captures, en passant, and promotions, in movegen order.
+
+    The order matches filtering `_pseudo_legal_moves` down to noisy moves.
+    Quiescence move ordering is a stable sort, so that order decides ties.
+    """
+    own = WHITE_PIECES if board.turn == 'w' else BLACK_PIECES
+    enemy = BLACK_PIECES if board.turn == 'w' else WHITE_PIECES
+    squares = board.squares
+    moves: List[Move] = []
+    for row in range(8):
+        for col in range(8):
+            piece = squares[row][col]
+            if piece not in own:
+                continue
+            sq = (row, col)
+            t = piece.upper()
+            if t == 'P':
+                _pawn_captures(board, sq, moves)
+            elif t == 'N':
+                _capture_steps(squares, sq, KNIGHT_TARGETS[row][col], enemy, moves)
+            elif t == 'B':
+                _slide_captures(squares, sq, DIAGONAL_RAYS[row][col], own, enemy, moves)
+            elif t == 'R':
+                _slide_captures(squares, sq, STRAIGHT_RAYS[row][col], own, enemy, moves)
+            elif t == 'Q':
+                _slide_captures(squares, sq, DIAGONAL_RAYS[row][col], own, enemy, moves)
+                _slide_captures(squares, sq, STRAIGHT_RAYS[row][col], own, enemy, moves)
+            elif t == 'K':
+                _capture_steps(squares, sq, KING_TARGETS[row][col], enemy, moves)
     return moves
+
+
+def _pawn_captures(board: Board, sq: Tuple[int, int], moves: List[Move]):
+    """Pawn promotions and captures, in the same order as `_pawn_moves`."""
+    row, col = sq
+    squares = board.squares
+    white = squares[row][col] == 'P'
+    direction = -1 if white else 1
+    promo_row = 0 if white else 7
+    enemies = BLACK_PIECES if white else WHITE_PIECES
+    nr = row + direction
+    # Quiet promotions come before captures in the full generator.
+    if squares[nr][col] == '.' and nr == promo_row:
+        for p in ('Q', 'R', 'B', 'N'):
+            moves.append(Move(sq, (nr, col), promotion=p))
+    for nc in (col - 1, col + 1):
+        if not 0 <= nc < 8:
+            continue
+        if squares[nr][nc] in enemies or (nr, nc) == board.en_passant:
+            if nr == promo_row:
+                for p in ('Q', 'R', 'B', 'N'):
+                    moves.append(Move(sq, (nr, nc), promotion=p))
+            else:
+                moves.append(Move(sq, (nr, nc)))
+
+
+def _capture_steps(squares, sq, targets, enemy, moves: List[Move]):
+    """Knight or king captures: targets occupied by an enemy piece."""
+    for r, c in targets:
+        if squares[r][c] in enemy:
+            moves.append(Move(sq, (r, c)))
+
+
+def _slide_captures(squares, sq, rays, own, enemy, moves: List[Move]):
+    """Sliding captures: the first occupied square on each ray, if enemy."""
+    for ray in rays:
+        for r, c in ray:
+            target = squares[r][c]
+            if target == '.':
+                continue
+            if target in enemy:
+                moves.append(Move(sq, (r, c)))
+            break
 
 
 def _pawn_moves(board: Board, sq: Tuple[int,int], moves: List[Move]):

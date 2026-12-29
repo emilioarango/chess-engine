@@ -5,7 +5,7 @@ import os
 import unittest
 
 from helpers import ROOT, Board, get_legal_moves
-from moves import has_legal_move, is_attacked, is_in_check
+from moves import get_legal_captures, has_legal_move, is_attacked, is_in_check, _pseudo_legal_moves
 
 
 def _load_v1_is_attacked():
@@ -64,6 +64,41 @@ class HasLegalMoveTest(unittest.TestCase):
         self.assertFalse(has_legal_move(Board(POSITIONS[5])))
         self.assertFalse(has_legal_move(Board(POSITIONS[6])))
         self.assertTrue(is_in_check(Board(POSITIONS[6]), 'b'))
+
+
+def _legal_noisy_from_full_generation(board):
+    """Captures and promotions filtered from the full pseudo-legal list."""
+    squares = board.squares
+    ep = board.en_passant
+    noisy = []
+    for move in _pseudo_legal_moves(board):
+        tr, tc = move.to_sq
+        is_capture = squares[tr][tc] != '.' or (
+            ep == (tr, tc) and squares[move.from_sq[0]][move.from_sq[1]] in 'Pp')
+        if is_capture or move.promotion is not None:
+            noisy.append(move)
+    legal = []
+    for move in noisy:
+        board.make_move(move, record_key=False)
+        if not is_in_check(board, board.opponent()):
+            legal.append(move.to_algebraic())
+        board.undo_move()
+    return legal
+
+
+class LegalCapturesTest(unittest.TestCase):
+    def test_matches_filtered_full_generation(self):
+        checked = [0]
+
+        def visit(board):
+            checked[0] += 1
+            expected = _legal_noisy_from_full_generation(board)
+            actual = [move.to_algebraic() for move in get_legal_captures(board)]
+            self.assertEqual(actual, expected, board.to_fen())
+
+        for fen in POSITIONS:
+            walk(Board(fen), 2, visit)
+        self.assertEqual(checked[0], 4519)
 
 
 

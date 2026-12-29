@@ -133,6 +133,23 @@ but timed depth fell and the later matches did not confirm a gain.
   and the JSON report is written back in pair order. `--workers 1` remains
   the default.
 
+### Phase 2: faster movegen, same search
+- `has_legal_move` now yields pseudo-legal moves one at a time and stops at
+  the first legal move, instead of building the full list first. Quiescence
+  asks this question at almost every leaf.
+- `get_legal_captures` generates captures, en passant, and promotions
+  directly, in the same order as filtering the full pseudo-legal list.
+- `Move` uses `__slots__`, which cuts the cost of the millions of move
+  objects a search allocates. Undo fields were already declared on the
+  class.
+- Depth-4 moves, scores, and node counts match the previous commit on
+  startpos, Kiwipete, and position3: `b1c3 0 2239`, `e2a6 81 206931`,
+  `b4f4 59 1846`. 161 tests, tactics 17/17.
+- Depth-4 bench on this VM, one unprofiled pass: 283,507 nodes in 16.96 s
+  (16,715 nps), against 25.34 s (11,190 nps) immediately before these
+  changes. A castling-rights tuple and a cheaper evaluation scan were
+  tried and dropped: the bench did not move beyond noise.
+
 ### Phase 2: null-move pruning, not retained
 - Added null-move pruning. A side that is not in check may pass, and if a
   reduced search of that pass still beats the window the node is cut off.

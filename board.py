@@ -140,7 +140,7 @@ class NullPass:
         self.prev_fullmove = board.fullmove_number
 
 
-@dataclass
+@dataclass(slots=True)
 class Move:
     """Represents a single chess move."""
     from_sq: Tuple[int, int]          # (row, col) source square
