@@ -145,10 +145,20 @@ but timed depth fell and the later matches did not confirm a gain.
 - Depth-4 moves, scores, and node counts match the previous commit on
   startpos, Kiwipete, and position3: `b1c3 0 2239`, `e2a6 81 206931`,
   `b4f4 59 1846`. 161 tests, tactics 17/17.
-- Depth-4 bench on this VM, one unprofiled pass: 283,507 nodes in 16.96 s
-  (16,715 nps), against 25.34 s (11,190 nps) immediately before these
-  changes. A castling-rights tuple and a cheaper evaluation scan were
-  tried and dropped: the bench did not move beyond noise.
+- Depth-4 bench on this VM, best of 3: 283,507 nodes in 16.61 s
+  (17,067 nps). The same bench immediately before these changes was
+  25.34 s (11,190 nps) on one pass. Record:
+  `bench/results/v3-speed-movegen-py312.json`. A castling-rights tuple
+  and a cheaper evaluation scan were tried and dropped: the bench did
+  not move beyond noise.
+- 20-game screen vs the previous v3 commit, 0.3 s, seed 1, 4 workers:
+  +11 =7 −2, score 0.725, paired 95% CI 0.554–0.896.
+  `matches/v3-speed-vs-prev-20g-0.3s.json`.
+- 60-game validation, same settings: +26 =15 −19, score 0.558, paired
+  95% CI 0.457–0.660, 0 errors. The interval still includes 0.5, so this
+  is not a confirmed playing-strength gain. The speedups stay because
+  fixed-depth search is unchanged and the bench is clearly faster.
+  `matches/v3-speed-vs-prev-60g-0.3s.json`.
 
 ### Phase 2: null-move pruning, not retained
 - Added null-move pruning. A side that is not in check may pass, and if a
