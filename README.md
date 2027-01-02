@@ -302,5 +302,5 @@ tuning if a legal documented dataset becomes available.
 - [UCI protocol description](https://www.shredderchess.com/chess-features/uci-universal-chess-interface.html)
 
 ## License
-MIT (see `LICENSE`). See `CHANGELOG.md` for the history of every change,
+All rights reserved (see `LICENSE`). See `CHANGELOG.md` for the history of every change,
 including those that did not help.
