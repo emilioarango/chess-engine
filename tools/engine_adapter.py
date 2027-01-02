@@ -14,7 +14,8 @@ and answers `go` with optional `info ...` lines and then `bestmove <move>`.
 Only protocol lines go to stdout; anything an engine prints goes to stderr.
 
 Engine kinds
-  v2  the current engine: search_position(board, movetime=...).
+  v3  the current engine: search_position(board, movetime=...).
+  v2  the frozen v2 engine (baseline/v2), same search entry point as v3.
   v1  the frozen original (baseline/v1), which only has a fixed-depth
       search and cannot be interrupted. This adapter drives it by
       iterative deepening from the outside: it searches depth 1, 2, 3, ...

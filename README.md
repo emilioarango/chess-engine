@@ -1,25 +1,28 @@
-# ♟ Chess Engine: Python from Scratch
+# Chess Engine
 
 A complete chess engine in pure Python, written to be read and learned from.
-It plays in the terminal or in any UCI chess GUI. It uses no dependencies
-beyond the standard library and no code from other engines.
+It plays in the terminal or through the Universal Chess Interface (UCI).
+The engine uses the standard library only and contains no code from other
+engines.
 
-Version 2 adds a tested rules core, a real search (iterative deepening,
-quiescence, transposition table, move ordering), a tapered evaluation and a
-UCI front end. Version 3 keeps that engine and adds correctness fixes, a
-faster move generator, and a small tempo bonus. Search features that did
-not win matches stay in the tree and default off. Every strength claim
-below comes from matches you can rerun.
+The current release is **version 3**. It keeps the tested rules core, search,
+and evaluation of version 2, then adds quiescence correctness fixes, a faster
+move generator, a principal variation, richer UCI reporting, and a small
+tempo bonus. Search ideas that failed to show a match gain remain in the
+tree and stay off by default. Every strength figure below comes from
+recorded matches that can be rerun.
+
+[![tests](https://github.com/emilioarango/chess-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/emilioarango/chess-engine/actions/workflows/tests.yml)
 
 ---
 
 ## Requirements
 
-Python **3.11 or newer**. Tested on 3.11.18, 3.12.3 and 3.13.18 (Linux). No
-other dependencies.
+Python **3.11 or newer**. Continuous integration runs the test suite on
+Python 3.11, 3.12, and 3.13. There are no third-party dependencies.
 
-Earlier versions claimed Python 3.7+. That was never verified, and 3.7–3.10
-were not available to test.
+Earlier versions claimed Python 3.7+. That claim was never verified, and
+3.7–3.10 were not available to test.
 
 ## Quick start
 
@@ -54,34 +57,44 @@ python3 main.py --fen "6k1/5ppp/8/8/8/8/5PPP/3R2K1 w - - 0 1"   # start from a p
 
 During a game, type a move in coordinate notation (`e2e4`, `e7e8q`) or a
 command: `undo`, `resign`, `fen`, `quit`. Games end by checkmate,
-stalemate, threefold repetition, the fifty-move rule or insufficient
-material. With nobody to claim them, repetition and fifty-move draws end the
-game automatically.
+stalemate, threefold repetition, the fifty-move rule, or insufficient
+material. With nobody to claim them, repetition and fifty-move draws end
+the game automatically.
 
 The engine's score is always shown from **White's** point of view: "Mate in
 2" next to a Black move means White mates.
 
 ## Using it in a chess GUI (UCI)
 
-Add a new UCI engine in your GUI (Arena, Cute Chess, BanksiaGUI and so on)
+Add a new UCI engine in your GUI (Arena, Cute Chess, BanksiaGUI, and similar)
 with the command:
 
 ```bash
 python3 /path/to/chess-engine/uci.py
 ```
 
-Supported: `uci`, `isready`, `ucinewgame`, `setoption name Hash value <MB>`,
-`position startpos|fen ... [moves ...]`, `go` with `depth`, `movetime`,
-`wtime`/`btime`/`winc`/`binc`/`movestogo` or `infinite`, `stop` and `quit`.
-The search runs in a background thread, so `stop` and `isready` are answered
-while it thinks. In clock games it spends about the remaining time ÷ 30 plus
-80% of the increment, and never more than half the remaining time.
+The engine identifies itself as `chess-engine v3`.
 
-Not supported: pondering, MultiPV, `searchmoves`, `go nodes`.
+Supported commands: `uci`, `isready`, `ucinewgame`,
+`setoption name Hash value <MB>`, `position startpos|fen ... [moves ...]`,
+`go` with `depth`, `movetime`, `nodes`, `wtime`/`btime`/`winc`/`binc`/`movestogo`,
+or `infinite`, `stop`, and `quit`.
 
-**Testing status:** tested with scripted command sessions
-(`tests/test_uci.py`) and a 60-game stress match through `uci.py` (0
-errors). It has **not yet been tested in a real GUI**.
+Each completed iteration reports `info` with depth, seldepth, score, nodes,
+nodes per second, hashfull, time, and the principal variation. The search
+runs in a background thread, so `stop` and `isready` are answered while it
+thinks. In clock games it spends about the remaining time ÷ 30 plus 80% of
+the increment, and never more than half the remaining time. `go nodes N`
+stops after about N positions; the search polls the limit every 32 nodes,
+so the count can overshoot slightly. Hash size is approximate: the table
+stores CPython objects, so a megabyte setting is a memory budget.
+
+Pondering, MultiPV, and `searchmoves` are outside the current protocol
+surface.
+
+**Testing status:** covered by scripted command sessions (`tests/test_uci.py`).
+A 60-game stress match through `uci.py` was recorded for v2 with 0 errors.
+GUI testing of the v3 front end is still outstanding.
 
 ---
 
@@ -94,60 +107,80 @@ moves.py      Attack tables, check detection, legal move generation
 rules.py      Game-ending rules: mate, stalemate, repetition, fifty moves, dead positions
 evaluate.py   Static evaluation; all weights in one WEIGHTS section
 search.py     Iterative deepening alpha-beta, quiescence, ordering, time control
+see.py        Static exchange evaluation, used by optional search flags
 tt.py         Transposition table
 main.py       Terminal game
 uci.py        UCI front end
 bench.py      Benchmark (fixed positions and depth)
-tools/        match.py (engine matches), engine_adapter.py, overshoot.py, tactics.py
+tools/        match.py, engine_adapter.py, overshoot.py, tactics.py, report.py
 tests/        unittest suite (perft, rules, search, evaluation, UCI, ...)
 baseline/v1/  Frozen copy of the original engine, for comparison only
 baseline/v2/  Frozen copy of the v2 engine, for comparison only
-bench/results/, matches/   Recorded benchmark and match results (JSON)
+bench/results/, matches/   Recorded benchmark and match results
+.github/workflows/tests.yml   CI: full unittest suite on Python 3.11–3.13
 ```
 
 ## How it works
 
 ### Board and moves
+
 The board is an 8×8 list of characters: uppercase for White, lowercase for
 Black, `.` for empty. `make_move` saves what `undo_move` needs and updates
 the king squares and the Zobrist hash incrementally. Move generation produces
-pseudo-legal moves from precomputed knight, king and sliding-ray tables, then
-keeps those that do not leave the king in check. It passes the standard
-perft counts.
+pseudo-legal moves from precomputed knight, king, and sliding-ray tables, then
+keeps those that leave the king safe. `has_legal_move` stops at the first
+legal move, which is the usual question at a search leaf. `get_legal_captures`
+generates captures, en passant, and promotions directly, including quiet
+underpromotions. The generator passes the standard perft counts. `Move` uses
+`__slots__` to keep the cost of the many move objects a search allocates down.
 
 ### Rules
+
 `rules.py` is shared by the game and the search, so they always agree. A
 position's identity for repetition follows FIDE: same pieces, side to move,
-castling rights and *possible* en-passant captures.
+castling rights, and *possible* en-passant captures.
 
 ### Search
+
 - **Alpha-beta minimax** with scores from White's point of view.
 - **Mate scores** are `MATE - ply`, so shorter mates are preferred and a
   legal move is always returned.
 - **Iterative deepening** searches depth 1, 2, 3, ... and returns the best
-  move of the last completed depth when time runs out.
-- **Quiescence search** continues through captures and queen promotions at
-  the horizon, so the engine does not stop halfway through an exchange. It
-  never "stands pat" (takes the static score) when in check.
+  move of the last completed depth when time runs out. The completed
+  principal variation is recorded with that move.
+- **Quiescence search** continues through captures and promotions at the
+  horizon, so exchanges are resolved before a leaf is scored. In check it
+  searches every evasion. After a capture it scores stalemate as a draw.
 - **Transposition table:** Zobrist-keyed and fixed-size, with depth, bound
-  flag and best move. Mate scores are stored relative to the node.
+  flag, and best move. Mate scores are stored relative to the node.
   Repetition and fifty-move draws are protected from stale cached scores.
 - **Move ordering:** transposition-table move, captures (most valuable
   victim first), promotions, killer moves, history heuristic.
+- **Static exchange evaluation** (`see.py`) is implemented for optional
+  capture ordering and pruning. Those flags default off.
+
+Optional search features that remain in the tree and default off:
+principal variation search, aspiration windows, late move reductions,
+null-move pruning, SEE ordering, SEE pruning, and delta pruning. Each was
+measured; the matches are recorded in `CHANGELOG.md`.
 
 ### Evaluation
+
 Each term has a middlegame and an endgame value, blended by the remaining
 material (tapered evaluation):
+
 - material and piece-square tables, with a separate endgame king table that
   centralises the king;
-- passed, doubled and isolated pawns (cached by pawn placement);
+- passed, doubled, and isolated pawns (cached by pawn placement);
 - bishop pair;
 - rooks on open and semi-open files;
-- mobility and king safety: implemented but **off by default**
-  (`evaluate.USE_MOBILITY`, `evaluate.USE_KING_SAFETY`), because 60-game
-  matches showed no benefit at about 20% speed cost.
+- a 10-centipawn tempo bonus for the side to move (`evaluate.USE_TEMPO`,
+  on by default);
+- mobility and king safety: implemented and **off by default**
+  (`evaluate.USE_MOBILITY`, `evaluate.USE_KING_SAFETY`).
 
 Mirroring the board and swapping colours exactly negates the score (tested).
+All weights are hand-set.
 
 ---
 
@@ -157,72 +190,75 @@ Mirroring the board and swapping colours exactly negates the score (tested).
 python3 -B -m unittest discover -s tests -v
 ```
 
-The suite has 126 tests and runs in about 25 s. It covers:
+The suite has **163 tests**. It covers:
+
 - perft on five reference positions;
 - make/undo of every special move;
 - incremental vs full Zobrist hashing;
 - mate distances against an independent brute-force solver;
 - draw rules and their precedence;
 - FEN and CLI validation;
-- time limits;
-- transposition-table safeguards (each fails when its safeguard is removed);
-- evaluation symmetry;
-- UCI sessions.
+- time limits and node limits;
+- transposition-table safeguards;
+- evaluation symmetry, including the tempo bonus;
+- quiescence correctness, SEE, and the principal variation;
+- UCI sessions, including `go nodes`, seldepth, and hashfull.
 
 Tactical suite: 17 positions whose solutions come from independent
-brute-force solvers, not from the engine.
+brute-force solvers.
 
 ```bash
 python3 -B tools/tactics.py
 ```
 
-v2 and v1 both solve all 17 at the minimum depth each needs, so the suite
-checks correctness rather than separating their strength.
+The current engine solves all 17 at the minimum depth each needs. The suite
+checks correctness. Timed tactics on the measurement VM were 15/17 at 0.2 s
+and 17/17 at 1.0 s.
 
 ## Benchmarks
 
 ```bash
-python3 -B bench.py --depth 4 --repeat 3            # current engine
+python3 -B bench.py --depth 4 --repeat 3            # current engine (v3)
+python3 -B bench.py --engine v2 --depth 4           # frozen v2
 python3 -B bench.py --engine v1 --depth 4           # frozen original
 python3 -B tools/overshoot.py                       # time-limit overshoot
+python3 -B tools/report.py --engine v3              # bench, tactics, depth, memory
 ```
 
-Results on the test VM (Intel Xeon @ 2.30 GHz, 4 cores; best of 3):
+Results for the current engine on the measurement VM (Intel Xeon, 4 cores,
+Python 3.12.3; best of 3). Record: `bench/results/v3-final-py312.json`.
 
-| Python | Depth-4 bench (8 positions) | Positions/s |
+| Depth-4 bench (8 positions) | Nodes | Positions/s |
 |---|---|---|
-| 3.11 | 9.34 s | 19,499 |
-| 3.12 | 9.36 s | 19,453 |
-| 3.13 | 9.55 s | 19,058 |
+| v3 | 228,928 in 13.44 s | 17,039 |
 
-The original v1 took 13.7–16.3 s for the same depth, but the numbers are
-not comparable: v2's depth 4 includes quiescence search, a much deeper and
-more accurate search. Position counts include both full-width and
-quiescence positions (182,065 in total at depth 4). Per-position results
-are written to `bench/results/*.json` with `--json`.
+Position counts include both full-width and quiescence positions. Timed
+search on the same eight positions averaged depth 2.75 at 0.3 s and 4.25 at
+1.0 s. Worst overshoot in that report was 2.6 ms. Peak RSS was about 39 MB.
+At 0.05–0.30 s, 2 of 8 bench positions still fell back to the
+capture-ordered first move. At 1.0 s there were no fallbacks.
 
-Time limits (`tools/overshoot.py`, 0.1/0.5/1.0 s on all 8 positions): worst
-overshoot 3.1 ms. Through UCI, end-to-end (`go movetime` to `bestmove`):
-1–7 ms.
+v2's published depth-4 figures (about 19,000 nps on an earlier VM) used a
+different node count and a different machine. Those figures remain
+historical records.
 
 ## Strength: measured match results
 
 ```bash
 python3 -B tools/match.py --engines v3 v2 --movetime 0.3 --games 60 --seed 1 --workers 4
-python3 -B tools/match.py --engines v2 v1 --movetime 0.3
+python3 -B tools/match.py --engines v3 v1 --movetime 0.3 --games 60 --seed 1 --workers 4
 ```
 
 `--workers N` plays independent opening pairs at once. The seed fixes the
-opening order before any game starts.
+opening order before any game starts. Each opening is played from both
+colours at equal time per move and refereed by `rules.py`. The report gives
+wins, draws, losses, errors, adjudications, and a paired-opening confidence
+interval.
 
-Each opening is played from both colours at equal time per move and
-refereed by `rules.py`. The report gives wins, draws, losses, errors,
-adjudications and an Elo difference with a 95% Wilson confidence interval.
-
-v3 results below were measured on this cloud VM (Intel Xeon, 4 cores,
-Python 3.12.3) and recorded in `matches/*.json`. Scores are match scores,
-not an absolute rating. The paired interval treats each opening's two
-games as one sample.
+v3 results below were measured on the same VM as the bench above (Intel
+Xeon, 4 cores, Python 3.12.3) and recorded in `matches/*.json`. Scores are
+match scores. The paired interval treats each opening's two games as one
+sample.
 
 | Match | Games | Time/move | Result (first engine) | Score | Paired 95% CI |
 |---|---|---|---|---|---|
@@ -230,16 +266,18 @@ games as one sample.
 | v3 vs frozen v2 | 20 | 0.3 s | +10 =6 −4 | 0.650 | 0.468–0.832 |
 | v3 vs frozen v2 | 20 | 1.0 s | +9 =2 −9 | 0.500 | 0.237–0.763 |
 | **v3 vs frozen v1** | 60 | 0.3 s | **+59 =0 −1** | **0.983** | **0.951–1.000** |
+| Tempo on vs off | 60 | 0.3 s | +27 =19 −14 | 0.608 | 0.515–0.701 |
 
 The 0.3 s match against frozen v2 supports a gain: the paired interval
 stays above 0.5. The 20-game screen at 1.0 s scored 0.500, so that longer
-clock was not extended. At 1.0 s, v3 averaged depth 4.25 on the bench
-positions, with no fallbacks and a worst overshoot of 2.3 ms. Timed
-tactics were 15/17 at 0.2 s and 17/17 at 1.0 s. Fixed-depth tactics were
-17/17. Peak RSS was about 39 MB. Engine errors in the matches above: 0.
+clock was left as a screen. Engine errors in the matches above: 0.
 
-The depth-4 bench of this v3 is 228,928 nodes in 13.44 s (17,039 nps),
-best of 3. Record: `bench/results/v3-final-py312.json`.
+v1 has only a fixed-depth search that runs to completion, so its adapter
+(`tools/engine_adapter.py`) deepens it from outside and starts a new depth
+only if it should finish in time. Its known bug (returning no move when
+every move loses to mate) is covered by playing its first legal move. In
+the 60-game v3 vs v1 match that fallback ran 74 times. The frozen v1 files
+are unchanged.
 
 Historical v2 results on an earlier VM, kept for comparison:
 
@@ -251,56 +289,51 @@ Historical v2 results on an earlier VM, kept for comparison:
 | Phase 4 with vs without mobility | 60 | 0.2 s | +24 =7 −29 | 0.458 (0.339–0.583) | −29 (−116 to +58) |
 | Phase 4 with vs without king safety | 60 | 0.2 s | +23 =12 −25 | 0.483 (0.362–0.607) | −12 (−99 to +75) |
 
-How fair is v2 vs v1? v1 has only a fixed-depth search that cannot be
-interrupted, so its adapter (`tools/engine_adapter.py`) deepens it from
-outside and starts a new depth only if it should finish in time. As a
-result v1 averaged 0.27 s per move against v2's 0.31 s. Its known bug
-(returning no move when every move loses to mate) was covered by playing
-its first legal move, which happened 74 times, always in lost positions.
-v1 itself was not modified.
+v3 re-screens of those two evaluation terms, 20 games at 0.3 s, scored
+0.450 (mobility) and 0.425 (king safety). Both stay off.
 
-To reproduce a row, for example the ablation:
+To reproduce an ablation:
 
 ```bash
-python3 -B tools/match.py --engines "v2|evaluate.USE_MOBILITY=True" v2 --movetime 0.2
+python3 -B tools/match.py --engines "v3|evaluate.USE_MOBILITY=True" v3 --movetime 0.3 --games 20 --seed 1
 ```
 
 These are **relative** results between versions of this engine on one
-machine. They are not an absolute rating: that would need games against
-calibrated opponents, which have not been played. The old README's Elo
-table was not based on any measurement and has been removed.
+machine. An absolute rating would need games against calibrated opponents,
+which remain to be played.
 
 ## Known limits
-- **Speed:** pure Python searches about 17,000 positions per second on this
-  VM after the v3 quiescence correctness fixes, a few plies deep in typical
-  middlegames. The older 20,000 nps figure was v2 on an earlier VM.
+
+- **Speed:** pure Python searches about 17,000 positions per second on the
+  measurement VM, a few plies deep in typical middlegames.
 - **Very short time limits in very tactical positions:** at 0.05–0.30 s,
   2 of 8 bench positions still fell back to the capture-ordered first move.
   At 1.0 s there were no fallbacks.
-- **Quiescence** now scores stalemate after a capture and generates quiet
-  underpromotions. Delta pruning and SEE pruning are implemented and off.
 - **The transposition table** can still reuse a score that depended on a
   repetition deeper in the tree (graph-history interaction). The root and
   the fifty-move window are protected.
-- **Weights are hand-set, not tuned.** Mobility and king safety stayed off
-  after new 20-game screens scored 0.450 and 0.425. Texel tuning was
-  skipped because no legal documented dataset was available.
-- **UCI** reports the principal variation, seldepth, and hashfull, and
-  accepts `go nodes`. It has no pondering or MultiPV, has not been tested
-  in a GUI, and its hash size is approximate.
+- **Weights are hand-set.** Texel tuning was skipped because no legal
+  documented dataset was available.
+- **UCI** currently covers the commands listed above. Pondering and MultiPV
+  are unimplemented, GUI testing is still outstanding, and hash size is
+  approximate.
 - **Search options left off:** PVS, aspiration windows, late move
-  reductions, and null-move pruning. Each is in the tree with the match
-  that rejected it recorded in `CHANGELOG.md`.
+  reductions, null-move pruning, SEE ordering, SEE pruning, and delta
+  pruning. Each is in the tree with the match that left it off recorded
+  in `CHANGELOG.md`.
 
 ## Possible next steps
+
 Pin-aware legal move generation, a cheaper evaluation scan, and Texel
 tuning if a legal documented dataset becomes available.
 
 ## Resources
+
 - [Chess Programming Wiki](https://www.chessprogramming.org/): perft
   numbers, search and evaluation techniques.
 - [UCI protocol description](https://www.shredderchess.com/chess-features/uci-universal-chess-interface.html)
 
 ## License
+
 MIT (see `LICENSE`). See `CHANGELOG.md` for the history of every change,
-including those that did not help.
+including experiments that were left off.

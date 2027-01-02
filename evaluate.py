@@ -190,16 +190,17 @@ KING_OPEN_FILE_MG   = -15       # king-side file with no own pawn
 # For ablation tests (does the engine play better without a feature?).
 # A disabled feature is skipped entirely, so its speed cost goes too.
 #
-# Both are OFF by default. In 60-game matches (0.2 s/move) the engine with
+# Both are OFF by default. In 60-game v2 matches (0.2 s/move) the engine with
 # each feature scored 0.483 (king safety) and 0.458 (mobility) against the
-# same engine without it: no measurable benefit, while together they cost
-# about 20% of search speed. The code is kept so they can be re-tested,
-# e.g. after tuning their weights. See CHANGELOG.md.
+# same engine without it. v3 re-screens at 0.3 s scored 0.425 and 0.450.
+# The code is kept so they can be re-tested, e.g. after tuning their weights.
+# See CHANGELOG.md.
 USE_MOBILITY    = False
 USE_KING_SAFETY = False
 # Side to move is worth a little, because that side chooses the next threat.
-# Off until a match says otherwise. The bonus is equal in middlegame and
-# endgame so the blend does not change it.
+# On by default: a 60-game match scored 0.608 against the same engine with
+# the bonus off (paired 95% CI 0.515-0.701). The bonus is equal in
+# middlegame and endgame so the blend does not change it.
 USE_TEMPO = True
 TEMPO = 10
 
