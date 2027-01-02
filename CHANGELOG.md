@@ -1,16 +1,18 @@
 # Changelog
 
-All measurements were taken on one shared cloud VM (Intel Xeon @ 2.30 GHz,
-4 cores, Linux, Python 3.11/3.12/3.13) and vary by machine. Node counts are
-exact; times and match results are not. Matches are v2 versions against
-each other or against the frozen original (`baseline/v1`), with each
-opening played from both colours at equal time per move. See the README
-for the commands that reproduce them.
+This log records engine changes, including experiments that were measured
+and left disabled. Node counts are exact. Times and match results depend
+on the machine.
 
-This log includes changes that failed, made the engine weaker or showed
-no measurable benefit.
+v3 measurements were taken on a shared cloud VM (Intel Xeon, 4 cores,
+Linux, Python 3.12.3) unless a record says otherwise. Earlier v2
+measurements used an earlier VM and Python 3.11, 3.12, and 3.13. See the
+README for the commands that reproduce the matches.
 
-## v3 (in development)
+## v3 (merged)
+
+Merged in [pull request #2](https://github.com/emilioarango/chess-engine/pull/2)
+as commit `b8d05b7`. Frozen v1 and v2 remain unchanged.
 
 ### Phase 0: freeze and remeasure v2
 - Froze the v2 engine (commit `500d5dc`) in `baseline/v2/`, guarded by
@@ -160,36 +162,26 @@ but timed depth fell and the later matches did not confirm a gain.
   fixed-depth search is unchanged and the bench is clearly faster.
   `matches/v3-speed-vs-prev-60g-0.3s.json`.
 
-### Phase 5: final validation
-All matches below used seed 1 and 4 workers on this VM. Scores are from
-the first engine's point of view and are not Elo ratings.
-
-- v3 vs frozen v2, 0.3 s, 20 games: +10 =6 −4, score 0.650, paired
-  95% CI 0.468–0.832. `matches/v3-vs-v2-20g-0.3s.json`.
-- v3 vs frozen v2, 0.3 s, 60 games: +34 =16 −10, score 0.700, paired
-  95% CI 0.608–0.792, 0 errors, 0 fallbacks.
-  `matches/v3-vs-v2-60g-0.3s.json`. The interval stays above 0.5.
-- v3 vs frozen v2, 1.0 s, 20 games: +9 =2 −9, score 0.500, paired
-  95% CI 0.237–0.763. Not extended. `matches/v3-vs-v2-20g-1.0s.json`.
-- v3 vs frozen v1, 0.3 s, 20 games: +20 =0 −0.
-  `matches/v3-vs-v1-20g-0.3s.json`.
-- v3 vs frozen v1, 0.3 s, 60 games: +59 =0 −1, score 0.983, paired
-  95% CI 0.951–1.000, 0 errors. v1's adapter played a fallback move 74
-  times. `matches/v3-vs-v1-60g-0.3s.json`.
-- Final report, Python 3.12.3: 163 tests, fixed-depth tactics 17/17,
-  depth-4 bench 228,928 nodes in 13.44 s (17,039 nps). Timed depth
-  averaged 2.75 at 0.3 s and 4.25 at 1.0 s. Fallbacks: 2/8 at 0.3 s and
-  0/8 at 1.0 s. Worst overshoot 2.6 ms. Timed tactics 15/17 at 0.2 s and
-  17/17 at 1.0 s. Peak RSS 39,572 kB. Engine errors 0.
-  `bench/results/v3-final-py312.json`.
-
-### Phase 4: UCI reporting
-- The engine identifies itself as `chess-engine v3`.
-- `info` lines now include `seldepth` and `hashfull`.
-- `go nodes N` stops after about N positions. The search still polls the
-  limit every 32 nodes, so the count can overshoot slightly.
-- Scripted UCI tests cover the new fields. The engine has still not been
-  tried in a real GUI.
+### Phase 2: null-move pruning, not retained
+- Added null-move pruning. A side that is not in check may pass, and if a
+  reduced search of that pass still beats the window the node is cut off.
+  The root, positions in check, consecutive passes, and sides with only
+  king and pawns are excluded. The pass search keeps at least one ply and
+  uses a null window. An early version searched the pass at depth 0 and
+  roughly doubled Kiwipete nodes; that version was not matched.
+- With the retained guards, Kiwipete depth 5 nodes fell from 1,061,098 to
+  441,689 with the same move `e2a6` and score 44. Depth 4 nodes rose from
+  206,931 to 211,970, with the same move and score. 159 tests, tactics
+  17/17.
+- Matches vs the previous v3 commit, seed 1:
+  - 0.3 s, 20 games: +7 =9 −4, score 0.575.
+  - 0.3 s, 60 games: +20 =17 −23, score 0.475, paired 95% CI 0.421–0.529.
+  - 1.0 s, 20 games: +9 =1 −10, score 0.475.
+- Both longer checks scored 0.475, so null-move pruning stays off. A
+  60-game 1.0 s confirmation was stopped rather than run to completion.
+  Records: `matches/v3-null-vs-prev-20g-0.3s.json`,
+  `matches/v3-null-vs-prev-60g-0.3s.json`,
+  `matches/v3-null-vs-prev-20g-1.0s.json`.
 
 ### Phase 3: evaluation
 Kiwipete depth 4 on this VM, flags measured one at a time against the
@@ -226,26 +218,36 @@ negative.
 - Texel tuning was skipped: no legal, documented position-and-result set
   was available, and training data was not invented.
 
-### Phase 2: null-move pruning, not retained
-- Added null-move pruning. A side that is not in check may pass, and if a
-  reduced search of that pass still beats the window the node is cut off.
-  The root, positions in check, consecutive passes, and sides with only
-  king and pawns are excluded. The pass search keeps at least one ply and
-  uses a null window. An early version searched the pass at depth 0 and
-  roughly doubled Kiwipete nodes; that version was not matched.
-- With the retained guards, Kiwipete depth 5 nodes fell from 1,061,098 to
-  441,689 with the same move `e2a6` and score 44. Depth 4 nodes rose from
-  206,931 to 211,970, with the same move and score. 159 tests, tactics
-  17/17.
-- Matches vs the previous v3 commit, seed 1:
-  - 0.3 s, 20 games: +7 =9 −4, score 0.575.
-  - 0.3 s, 60 games: +20 =17 −23, score 0.475, paired 95% CI 0.421–0.529.
-  - 1.0 s, 20 games: +9 =1 −10, score 0.475.
-- Both longer checks scored 0.475, so null-move pruning stays off. A
-  60-game 1.0 s confirmation was stopped rather than run to completion.
-  Records: `matches/v3-null-vs-prev-20g-0.3s.json`,
-  `matches/v3-null-vs-prev-60g-0.3s.json`,
-  `matches/v3-null-vs-prev-20g-1.0s.json`.
+### Phase 4: UCI reporting
+- The engine identifies itself as `chess-engine v3`.
+- `info` lines now include `seldepth` and `hashfull`.
+- `go nodes N` stops after about N positions. The search still polls the
+  limit every 32 nodes, so the count can overshoot slightly.
+- Scripted UCI tests cover the new fields. The engine has still not been
+  tried in a real GUI.
+
+### Phase 5: final validation
+All matches below used seed 1 and 4 workers on this VM. Scores are from
+the first engine's point of view and are not Elo ratings.
+
+- v3 vs frozen v2, 0.3 s, 20 games: +10 =6 −4, score 0.650, paired
+  95% CI 0.468–0.832. `matches/v3-vs-v2-20g-0.3s.json`.
+- v3 vs frozen v2, 0.3 s, 60 games: +34 =16 −10, score 0.700, paired
+  95% CI 0.608–0.792, 0 errors, 0 fallbacks.
+  `matches/v3-vs-v2-60g-0.3s.json`. The interval stays above 0.5.
+- v3 vs frozen v2, 1.0 s, 20 games: +9 =2 −9, score 0.500, paired
+  95% CI 0.237–0.763. Not extended. `matches/v3-vs-v2-20g-1.0s.json`.
+- v3 vs frozen v1, 0.3 s, 20 games: +20 =0 −0.
+  `matches/v3-vs-v1-20g-0.3s.json`.
+- v3 vs frozen v1, 0.3 s, 60 games: +59 =0 −1, score 0.983, paired
+  95% CI 0.951–1.000, 0 errors. v1's adapter played a fallback move 74
+  times. `matches/v3-vs-v1-60g-0.3s.json`.
+- Final report, Python 3.12.3: 163 tests, fixed-depth tactics 17/17,
+  depth-4 bench 228,928 nodes in 13.44 s (17,039 nps). Timed depth
+  averaged 2.75 at 0.3 s and 4.25 at 1.0 s. Fallbacks: 2/8 at 0.3 s and
+  0/8 at 1.0 s. Worst overshoot 2.6 ms. Timed tactics 15/17 at 0.2 s and
+  17/17 at 1.0 s. Peak RSS 39,572 kB. Engine errors 0.
+  `bench/results/v3-final-py312.json`.
 
 ## v2 (merged)
 

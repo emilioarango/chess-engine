@@ -7,9 +7,9 @@ same time per move. Games are refereed with the current rules module
 positions). A game still running after --max-plies is scored as a draw
 and counted separately as "adjudicated".
 
-    python -B tools/match.py --movetime 0.3                # v2 vs v1, all openings
+    python -B tools/match.py --movetime 0.3                # v3 vs v2, all openings
     python -B tools/match.py --movetime 0.3 --openings 4 --json out.json
-    python -B tools/match.py --movetime 0.3 --games 20 --seed 1 --workers 4
+    python -B tools/match.py --engines v3 v2 --movetime 0.3 --games 20 --seed 1 --workers 4
 
 Reported: wins/draws/losses from the first engine's point of view, errors
 (illegal or missing moves; the offending side loses), the score and an Elo
